@@ -1,9 +1,10 @@
 use crate::Error;
 use full_moon::{
     LuaVersion,
-    ast::Ast,
+    ast::{self, Ast, Block},
     node::Node as _,
-    tokenizer::{Token, TokenType},
+    tokenizer::{Position, Token, TokenType},
+    visitors::Visitor,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,8 +20,21 @@ pub struct RawToken {
     pub end: usize,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NodeKind {
+    Statement,
+    Body,
+}
+
+pub struct Node {
+    pub kind: NodeKind,
+    pub start: usize,
+    pub end: usize,
+}
+
 pub struct Parsed {
     pub tokens: Vec<RawToken>,
+    pub nodes: Vec<Node>,
 }
 
 impl Parsed {
@@ -29,9 +43,92 @@ impl Parsed {
             .into_result()
             .map_err(|errors| syntax_error(&errors[0]))?;
 
-        Ok(Self {
+        let mut parsed = Self {
             tokens: read_tokens(&ast),
-        })
+            nodes: Vec::new(),
+        };
+        parsed.visit_ast(&ast);
+        Ok(parsed)
+    }
+
+    fn add(&mut self, kind: NodeKind, start: Position, end: Position) {
+        self.nodes.push(Node {
+            kind,
+            start: start.bytes(),
+            end: end.bytes(),
+        });
+    }
+
+    fn add_at(&mut self, kind: NodeKind, node: &impl full_moon::node::Node) {
+        if let Some((start, end)) = node.range() {
+            self.add(kind, start, end);
+        }
+    }
+
+    fn add_body(
+        &mut self,
+        opening: &impl full_moon::node::Node,
+        closing: &impl full_moon::node::Node,
+    ) {
+        if let (Some(start), Some(end)) =
+            (opening.end_position(), closing.start_position())
+        {
+            self.add(NodeKind::Body, start, end);
+        }
+    }
+}
+
+impl Visitor for Parsed {
+    fn visit_block(&mut self, block: &Block) {
+        for statement in block.stmts() {
+            self.add_at(NodeKind::Statement, statement);
+        }
+        if let Some(last) = block.last_stmt() {
+            self.add_at(NodeKind::Statement, last);
+        }
+    }
+
+    fn visit_do(&mut self, node: &ast::Do) {
+        self.add_body(node.do_token(), node.end_token());
+    }
+
+    fn visit_while(&mut self, node: &ast::While) {
+        self.add_body(node.do_token(), node.end_token());
+    }
+
+    fn visit_repeat(&mut self, node: &ast::Repeat) {
+        self.add_body(node.repeat_token(), node.until_token());
+    }
+
+    fn visit_numeric_for(&mut self, node: &ast::NumericFor) {
+        self.add_body(node.do_token(), node.end_token());
+    }
+
+    fn visit_generic_for(&mut self, node: &ast::GenericFor) {
+        self.add_body(node.do_token(), node.end_token());
+    }
+
+    fn visit_if(&mut self, node: &ast::If) {
+        let mut opening = node.then_token();
+
+        for branch in node.else_if().into_iter().flatten() {
+            self.add_body(opening, branch.else_if_token());
+            opening = branch.then_token();
+        }
+        if let Some(keyword) = node.else_token() {
+            self.add_body(opening, keyword);
+            opening = keyword;
+        }
+        self.add_body(opening, node.end_token());
+    }
+
+    fn visit_function_body(&mut self, node: &ast::FunctionBody) {
+        match node.return_type() {
+            Some(result) => self.add_body(result, node.end_token()),
+            None => {
+                self.add_body(node.parameters_parentheses(), node.end_token());
+            }
+        }
     }
 }
 

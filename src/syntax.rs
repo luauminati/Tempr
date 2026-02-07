@@ -1,0 +1,81 @@
+use crate::{
+    Error,
+    parser::{Node, NodeKind, Parsed, RawToken, TokenKind},
+};
+use std::ops::Range;
+
+pub struct Token<'a> {
+    pub text: &'a str,
+    pub kind: TokenKind,
+    pub follows_newline: bool,
+}
+
+impl Token<'_> {
+    pub fn is_comment(&self) -> bool {
+        self.kind != TokenKind::Code
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Mark {
+    pub starts_line: bool,
+    pub indent: i32,
+}
+
+pub struct Syntax<'a> {
+    pub tokens: Vec<Token<'a>>,
+    pub marks: Vec<Mark>,
+}
+
+impl<'a> Syntax<'a> {
+    pub fn parse(source: &'a str) -> Result<Self, Error> {
+        let parsed = Parsed::new(source)?;
+        let mut syntax = Self {
+            tokens: read_tokens(source, &parsed.tokens),
+            marks: vec![Mark::default(); parsed.tokens.len()],
+        };
+
+        syntax.mark_nodes(&parsed.nodes, &parsed.tokens);
+
+        Ok(syntax)
+    }
+
+    fn mark_nodes(&mut self, nodes: &[Node], raw_tokens: &[RawToken]) {
+        let index_at =
+            |offset| raw_tokens.partition_point(|token| token.start < offset);
+        let range = |node: &Node| index_at(node.start)..index_at(node.end);
+
+        for node in nodes {
+            let start = index_at(node.start);
+
+            match node.kind {
+                NodeKind::Statement => self.marks[start].starts_line = true,
+                NodeKind::Body => self.indent(range(node)),
+            }
+        }
+    }
+
+    fn indent(&mut self, range: Range<usize>) {
+        self.marks[range.start].starts_line = true;
+        self.marks[range.start].indent += 1;
+        self.marks[range.end].starts_line = true;
+        self.marks[range.end].indent -= 1;
+    }
+}
+
+fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
+    let mut previous_end = 0;
+
+    raw.iter()
+        .map(|token| {
+            let gap = &source[previous_end..token.start];
+            previous_end = token.end;
+
+            Token {
+                text: &source[token.start..token.end],
+                kind: token.kind,
+                follows_newline: gap.contains('\n'),
+            }
+        })
+        .collect()
+}

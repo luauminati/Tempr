@@ -1,9 +1,18 @@
 mod document;
 mod error;
+mod layout;
 mod parser;
 mod printer;
+mod spacing;
+mod syntax;
 
 pub use error::Error;
+
+use std::ops::RangeInclusive;
+use syntax::Syntax;
+
+const INDENT_WIDTHS: RangeInclusive<u32> = 1..=16;
+const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -20,4 +29,16 @@ impl Default for Options {
             column_width: 80,
         }
     }
+}
+
+pub fn format(source: &str, options: Options) -> Result<String, Error> {
+    if !INDENT_WIDTHS.contains(&options.indent_width)
+        || !COLUMN_WIDTHS.contains(&options.column_width)
+    {
+        return Err(Error::InvalidOptions);
+    }
+
+    let syntax = Syntax::parse(source)?;
+
+    Ok(layout::render(&syntax, options, source.len()))
 }
