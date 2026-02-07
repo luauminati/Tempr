@@ -6,6 +6,9 @@ rust-version = "1.88"
 description = "A fast Luau formatter"
 publish = false
 
+[dependencies]
+full_moon = { version = "2.1", features = ["luau"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 
