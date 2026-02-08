@@ -9,6 +9,7 @@ pub enum Error {
         column: u32,
         message: String,
     },
+    ParserFailure,
 }
 
 impl fmt::Display for Error {
@@ -22,6 +23,9 @@ impl fmt::Display for Error {
                 column,
                 message,
             } => write!(formatter, "{line}:{column}: {message}"),
+            Self::ParserFailure => {
+                formatter.write_str("the Luau parser failed")
+            }
         }
     }
 }

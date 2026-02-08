@@ -8,11 +8,15 @@ mod syntax;
 
 pub use error::Error;
 
-use std::ops::RangeInclusive;
+use std::{ops::RangeInclusive, panic, thread};
 use syntax::Syntax;
 
 const INDENT_WIDTHS: RangeInclusive<u32> = 1..=16;
 const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
+
+/// The parser limits nesting to a depth that can still overflow the stack of
+/// a caller, above all without compiler optimizations.
+const STACK_SIZE: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -38,6 +42,20 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
         return Err(Error::InvalidOptions);
     }
 
+    thread::scope(|scope| {
+        thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn_scoped(scope, || format_on_this_thread(source, options))
+            .map_err(|_| Error::ParserFailure)?
+            .join()
+            .unwrap_or_else(|panic| panic::resume_unwind(panic))
+    })
+}
+
+fn format_on_this_thread(
+    source: &str,
+    options: Options,
+) -> Result<String, Error> {
     let syntax = Syntax::parse(source)?;
 
     Ok(layout::render(&syntax, options, source.len()))
