@@ -16,8 +16,20 @@ impl Token<'_> {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Role {
+    #[default]
+    Plain,
+    Assignment,
+    Unary,
+    Binary,
+    Method,
+    Angle,
+}
+
 #[derive(Clone, Default)]
 pub struct Mark {
+    pub role: Role,
     pub starts_line: bool,
     pub indent: i32,
 }
@@ -36,6 +48,7 @@ impl<'a> Syntax<'a> {
         };
 
         syntax.mark_nodes(&parsed.nodes, &parsed.tokens);
+        syntax.mark_angles();
 
         Ok(syntax)
     }
@@ -51,6 +64,20 @@ impl<'a> Syntax<'a> {
             match node.kind {
                 NodeKind::Statement => self.marks[start].starts_line = true,
                 NodeKind::Body => self.indent(range(node)),
+                NodeKind::Assignment => {
+                    self.marks[start].role = Role::Assignment;
+                }
+                NodeKind::Unary => self.marks[start].role = Role::Unary,
+                NodeKind::Binary => self.marks[start].role = Role::Binary,
+                NodeKind::Method => self.marks[start].role = Role::Method,
+            }
+        }
+    }
+
+    fn mark_angles(&mut self) {
+        for (token, mark) in self.tokens.iter().zip(&mut self.marks) {
+            if matches!(token.text, "<" | ">") && mark.role == Role::Plain {
+                mark.role = Role::Angle;
             }
         }
     }

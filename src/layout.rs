@@ -70,8 +70,9 @@ impl<'a, 's> Layout<'a, 's> {
     }
 
     fn has_space_before(&self, index: usize) -> bool {
-        let tokens = &self.syntax.tokens;
-        spacing::needs_space(&tokens[index - 1], &tokens[index])
+        let token =
+            |index| (&self.syntax.tokens[index], &self.syntax.marks[index]);
+        spacing::needs_space(token(index - 1), token(index))
     }
 
     fn text(&self, index: usize) -> &'a str {

@@ -1,18 +1,28 @@
-use crate::syntax::Token;
+use crate::syntax::{Mark, Role, Token};
 
-pub fn needs_space(left: &Token<'_>, right: &Token<'_>) -> bool {
-    let (left, right) = (left.text, right.text);
+pub fn needs_space(
+    left: (&Token<'_>, &Mark),
+    right: (&Token<'_>, &Mark),
+) -> bool {
+    let (left, left_role) = (left.0.text, left.1.role);
+    let (right, right_role) = (right.0.text, right.1.role);
 
+    if is_tight(left_role) || is_tight(right_role) {
+        return left == ">" && (right == "=" || is_word(right));
+    }
     if matches!(right, ")" | "]" | "," | ";" | "." | ":" | "?")
         || matches!(left, "(" | "[" | ".")
     {
         return false;
     }
     if right == "(" {
-        return precedes_operand(left);
+        return precedes_operand(left, left_role);
     }
     if right == "[" {
         return left == ";";
+    }
+    if left_role == Role::Unary && left != "not" {
+        return false;
     }
 
     if left == "..." {
@@ -23,24 +33,29 @@ pub fn needs_space(left: &Token<'_>, right: &Token<'_>) -> bool {
     true
 }
 
-fn precedes_operand(text: &str) -> bool {
-    matches!(
-        text,
-        "if" | "elseif"
-            | "while"
-            | "until"
-            | "then"
-            | "else"
-            | "not"
-            | "return"
-            | "in"
-            | "="
-            | ":"
-            | "::"
-            | "->"
-            | "|"
-            | "&"
-    )
+fn precedes_operand(text: &str, role: Role) -> bool {
+    matches!(role, Role::Assignment | Role::Binary)
+        || matches!(
+            text,
+            "if" | "elseif"
+                | "while"
+                | "until"
+                | "then"
+                | "else"
+                | "not"
+                | "return"
+                | "in"
+                | "="
+                | ":"
+                | "::"
+                | "->"
+                | "|"
+                | "&"
+        )
+}
+
+fn is_tight(role: Role) -> bool {
+    matches!(role, Role::Method | Role::Angle)
 }
 
 fn is_word(text: &str) -> bool {

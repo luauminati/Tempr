@@ -18,6 +18,8 @@ fn statements_get_their_own_lines() {
         ("do local x=1 end", "do\n  local x = 1\nend\n"),
         ("f(a,b) return a.b", "f(a, b)\nreturn a.b\n"),
         ("local t={a,b;c}", "local t = { a, b; c }\n"),
+        ("return a-b,-a,not a", "return a - b, -a, not a\n"),
+        ("a:b() x+=1", "a:b()\nx += 1\n"),
     ] {
         assert_formats(source, expected);
     }

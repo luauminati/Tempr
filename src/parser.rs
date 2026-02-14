@@ -1,7 +1,7 @@
 use crate::Error;
 use full_moon::{
     LuaVersion,
-    ast::{self, Ast, Block},
+    ast::{self, Ast, Block, Expression},
     node::Node as _,
     tokenizer::{Position, Token, TokenType},
     visitors::Visitor,
@@ -24,6 +24,10 @@ pub struct RawToken {
 pub enum NodeKind {
     Statement,
     Body,
+    Assignment,
+    Unary,
+    Binary,
+    Method,
 }
 
 pub struct Node {
@@ -128,6 +132,40 @@ impl Visitor for Parsed {
             None => {
                 self.add_body(node.parameters_parentheses(), node.end_token());
             }
+        }
+    }
+
+    fn visit_assignment(&mut self, node: &ast::Assignment) {
+        self.add_at(NodeKind::Assignment, node.equal_token());
+    }
+
+    fn visit_local_assignment(&mut self, node: &ast::LocalAssignment) {
+        if let Some(operator) = node.equal_token() {
+            self.add_at(NodeKind::Assignment, operator);
+        }
+    }
+
+    fn visit_compound_op(&mut self, operator: &ast::CompoundOp) {
+        self.add_at(NodeKind::Assignment, operator);
+    }
+
+    fn visit_un_op(&mut self, operator: &ast::UnOp) {
+        self.add_at(NodeKind::Unary, operator);
+    }
+
+    fn visit_expression(&mut self, expression: &Expression) {
+        if let Expression::BinaryOperator { binop, .. } = expression {
+            self.add_at(NodeKind::Binary, binop);
+        }
+    }
+
+    fn visit_method_call(&mut self, call: &ast::MethodCall) {
+        self.add_at(NodeKind::Method, call.colon_token());
+    }
+
+    fn visit_function_name(&mut self, name: &ast::FunctionName) {
+        if let Some(colon) = name.method_colon() {
+            self.add_at(NodeKind::Method, colon);
         }
     }
 }
