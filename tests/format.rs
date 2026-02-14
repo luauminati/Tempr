@@ -20,6 +20,7 @@ fn statements_get_their_own_lines() {
         ("local t={a,b;c}", "local t = { a, b; c }\n"),
         ("return a-b,-a,not a", "return a - b, -a, not a\n"),
         ("a:b() x+=1", "a:b()\nx += 1\n"),
+        ("return -(-a), - -a", "return -(-a), - -a\n"),
     ] {
         assert_formats(source, expected);
     }

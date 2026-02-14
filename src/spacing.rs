@@ -22,7 +22,7 @@ pub fn needs_space(
         return left == ";";
     }
     if left_role == Role::Unary && left != "not" {
-        return false;
+        return left == "-" && right.starts_with('-');
     }
 
     if left == "..." {
