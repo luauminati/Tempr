@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 full_moon = { version = "2.1", features = ["luau"] }
+tempfile = "3.24"
 
 [lints.rust]
 unsafe_code = "forbid"

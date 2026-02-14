@@ -1,0 +1,61 @@
+use tempr::Options;
+
+pub const HELP: &str = "\
+tempr INPUT [-o OUTPUT]
+
+INPUT and OUTPUT may be '-' for standard input and output. OUTPUT defaults to
+INPUT with the extension .formatted.luau.
+
+  -o, --output PATH  Where to write the result
+  --indent-width N   Columns per level (default 2)
+  --column-width N   Wrapping width (default 80)
+";
+
+pub enum Command {
+    Help,
+    Format(Request),
+}
+
+pub struct Request {
+    pub input: String,
+    pub output: Option<String>,
+    pub options: Options,
+}
+
+pub fn parse(
+    mut arguments: impl Iterator<Item = String>,
+) -> Result<Command, String> {
+    let mut input = None;
+    let mut output = None;
+    let mut options = Options::default();
+
+    while let Some(argument) = arguments.next() {
+        let mut value = || {
+            arguments
+                .next()
+                .ok_or_else(|| format!("missing value for {argument}"))
+        };
+
+        match argument.as_str() {
+            "-h" | "--help" => return Ok(Command::Help),
+            "-o" | "--output" => output = Some(value()?),
+            "--indent-width" => options.indent_width = number(&value()?)?,
+            "--column-width" => options.column_width = number(&value()?)?,
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(format!("unknown option {flag}"));
+            }
+            _ if input.is_none() => input = Some(argument),
+            _ => return Err("expected one input".to_owned()),
+        }
+    }
+
+    Ok(Command::Format(Request {
+        input: input.ok_or("expected an input")?,
+        output,
+        options,
+    }))
+}
+
+fn number(text: &str) -> Result<u32, String> {
+    text.parse().map_err(|_| format!("invalid number {text}"))
+}
