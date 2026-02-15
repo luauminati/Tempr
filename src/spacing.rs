@@ -1,5 +1,16 @@
 use crate::syntax::{Mark, Role, Token};
 
+pub fn can_wrap(
+    left: &Token<'_>,
+    right: &Token<'_>,
+    right_mark: &Mark,
+) -> bool {
+    !right.is_comment()
+        && (left.text == ","
+            || right_mark.role == Role::Binary
+            || matches!(right.text, "|" | "&"))
+}
+
 pub fn needs_space(
     left: (&Token<'_>, &Mark),
     right: (&Token<'_>, &Mark),

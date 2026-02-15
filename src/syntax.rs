@@ -32,6 +32,7 @@ pub struct Mark {
     pub role: Role,
     pub starts_line: bool,
     pub indent: i32,
+    pub close: Option<usize>,
 }
 
 pub struct Syntax<'a> {
@@ -48,7 +49,7 @@ impl<'a> Syntax<'a> {
         };
 
         syntax.mark_nodes(&parsed.nodes, &parsed.tokens);
-        syntax.mark_angles();
+        syntax.mark_brackets();
 
         Ok(syntax)
     }
@@ -74,10 +75,23 @@ impl<'a> Syntax<'a> {
         }
     }
 
-    fn mark_angles(&mut self) {
-        for (token, mark) in self.tokens.iter().zip(&mut self.marks) {
+    fn mark_brackets(&mut self) {
+        let mut open = Vec::<OpenBracket>::new();
+
+        for index in 0..self.tokens.len() {
+            let token = &self.tokens[index];
+            let mark = &mut self.marks[index];
+
             if matches!(token.text, "<" | ">") && mark.role == Role::Plain {
                 mark.role = Role::Angle;
+            }
+
+            if let Some(close) = closing_bracket(token.text, mark.role) {
+                open.push(OpenBracket { index, close });
+            } else if let Some(bracket) =
+                open.pop_if(|bracket| bracket.close == token.text)
+            {
+                self.marks[bracket.index].close = Some(index);
             }
         }
     }
@@ -87,6 +101,21 @@ impl<'a> Syntax<'a> {
         self.marks[range.start].indent += 1;
         self.marks[range.end].starts_line = true;
         self.marks[range.end].indent -= 1;
+    }
+}
+
+struct OpenBracket {
+    index: usize,
+    close: &'static str,
+}
+
+fn closing_bracket(text: &str, role: Role) -> Option<&'static str> {
+    match text {
+        "(" => Some(")"),
+        "[" => Some("]"),
+        "{" => Some("}"),
+        "<" if role == Role::Angle => Some(">"),
+        _ => None,
     }
 }
 

@@ -27,6 +27,27 @@ fn statements_get_their_own_lines() {
 }
 
 #[test]
+fn long_lines_wrap_by_construct() {
+    let options = Options {
+        column_width: 24,
+        ..Options::default()
+    };
+
+    for (source, expected) in [
+        (
+            "call(firstArgument, second)",
+            "call(\n  firstArgument, second\n)\n",
+        ),
+        (
+            "return {firstArgument, second}",
+            "return {\n  firstArgument, second\n}\n",
+        ),
+    ] {
+        assert_eq!(format(source, options).unwrap(), expected);
+    }
+}
+
+#[test]
 fn syntax_errors_have_positions() {
     let position = |source| match format(source, Options::default()) {
         Err(Error::Syntax { line, column, .. }) => (line, column),
