@@ -11,19 +11,28 @@ fn assert_formats(source: &str, expected: &str) {
     assert_eq!(formatted(source), expected);
 }
 
-#[test]
-fn statements_get_their_own_lines() {
-    for (source, expected) in [
-        ("local x=1 local y=2", "local x = 1\nlocal y = 2\n"),
-        ("do local x=1 end", "do\n  local x = 1\nend\n"),
-        ("f(a,b) return a.b", "f(a, b)\nreturn a.b\n"),
-        ("local t={a,b;c}", "local t = { a, b; c }\n"),
-        ("return a-b,-a,not a", "return a - b, -a, not a\n"),
-        ("a:b() x+=1", "a:b()\nx += 1\n"),
-        ("return -(-a), - -a", "return -(-a), - -a\n"),
-    ] {
-        assert_formats(source, expected);
-    }
+macro_rules! fixture_tests {
+    ($($name:ident: $file:literal,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                assert_formats(
+                    include_str!(concat!("fixtures/", $file, ".luau")),
+                    include_str!(concat!(
+                        "fixtures/",
+                        $file,
+                        ".formatted.luau"
+                    )),
+                );
+            }
+        )*
+    };
+}
+
+fixture_tests! {
+    statements: "layout",
+    spacing: "spacing",
+    closures: "closures",
 }
 
 #[test]
