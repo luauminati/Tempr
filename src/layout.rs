@@ -4,7 +4,7 @@ use crate::{
     parser::TokenKind,
     printer::Printer,
     spacing,
-    syntax::Syntax,
+    syntax::{Conditional, Role, Syntax},
 };
 use std::ops::Range;
 
@@ -97,6 +97,11 @@ impl<'a, 's> Layout<'a, 's> {
     fn element(&mut self, index: usize, end: usize) -> (DocId, usize) {
         let mark = &self.syntax.marks[index];
 
+        if let Role::Conditional(conditional) = mark.role
+            && let Some(element) = self.conditional(index, conditional, end)
+        {
+            return element;
+        }
         if let Some(close) = mark.close
             && close < end
         {
@@ -123,6 +128,92 @@ impl<'a, 's> Layout<'a, 's> {
         let body = self.document.indent(body);
         let brackets = self.document.concat([before, body, line, after]);
         self.document.group(brackets)
+    }
+
+    fn conditional(
+        &mut self,
+        start: usize,
+        first: usize,
+        end: usize,
+    ) -> Option<(DocId, usize)> {
+        let clauses = self.clauses(start, first, end)?;
+        let last = clauses.last()?;
+
+        let head = self.token(start);
+        let condition =
+            self.sequence(clauses[0].condition.clone(), DocId::LINE);
+        let branches = self.document.start_sequence();
+
+        for (position, clause) in clauses.iter().enumerate() {
+            let mut branch =
+                self.branch(clause.condition.end, &clause.consequence);
+
+            if position > 0 {
+                let test =
+                    self.branch(clause.condition.start - 1, &clause.condition);
+                branch = self.document.concat([test, DocId::SPACE, branch]);
+            }
+            self.push_branch(branch);
+        }
+
+        let alternative =
+            self.branch(last.alternative.start - 1, &last.alternative);
+        self.push_branch(alternative);
+
+        let branches = self.document.finish_sequence(branches);
+        let branches = self.document.indent(branches);
+        let conditional =
+            self.document
+                .concat([head, DocId::SPACE, condition, branches]);
+
+        Some((self.document.group(conditional), last.alternative.end))
+    }
+
+    fn branch(&mut self, keyword: usize, operand: &Range<usize>) -> DocId {
+        let keyword = self.token(keyword);
+        let operand = self.sequence(operand.clone(), DocId::LINE);
+        self.document.concat([keyword, DocId::SPACE, operand])
+    }
+
+    fn push_branch(&mut self, branch: DocId) {
+        let branch = self.document.group(branch);
+        self.document.push(DocId::LINE);
+        self.document.push(branch);
+    }
+
+    fn clauses(
+        &self,
+        mut start: usize,
+        first: usize,
+        end: usize,
+    ) -> Option<Vec<&'s Conditional>> {
+        let mut clause = &self.syntax.conditionals[first];
+        let mut clauses = Vec::new();
+
+        loop {
+            let alternative = clause.alternative.start;
+
+            if clause.condition.start != start + 1
+                || clause.consequence.start != clause.condition.end + 1
+                || clause.alternative.end > end
+            {
+                return None;
+            }
+            clauses.push(clause);
+
+            match self.syntax.marks[alternative].role {
+                Role::Conditional(next)
+                    if alternative == clause.consequence.end =>
+                {
+                    start = alternative;
+                    clause = &self.syntax.conditionals[next];
+                }
+                _ if alternative == clause.consequence.end + 1 => {
+                    return Some(clauses);
+                }
+                _ => return None,
+            }
+        }
     }
 
     fn text(&self, index: usize) -> &'a str {

@@ -28,6 +28,10 @@ pub enum NodeKind {
     Unary,
     Binary,
     Method,
+    Conditional,
+    Condition,
+    Consequence,
+    Alternative,
 }
 
 pub struct Node {
@@ -167,6 +171,34 @@ impl Visitor for Parsed {
         if let Some(colon) = name.method_colon() {
             self.add_at(NodeKind::Method, colon);
         }
+    }
+
+    fn visit_if_expression(&mut self, node: &ast::luau::IfExpression) {
+        let Some((start, end)) = node.range() else {
+            return;
+        };
+        let mut start = start;
+        let mut condition = node.condition();
+        let mut consequence = node.if_expression();
+
+        for branch in node.else_if_expressions().into_iter().flatten() {
+            let Some(next) = branch.start_position() else {
+                return;
+            };
+            self.add(NodeKind::Conditional, start, end);
+            self.add_at(NodeKind::Condition, condition);
+            self.add_at(NodeKind::Consequence, consequence);
+            self.add(NodeKind::Alternative, next, end);
+
+            start = next;
+            condition = branch.condition();
+            consequence = branch.expression();
+        }
+
+        self.add(NodeKind::Conditional, start, end);
+        self.add_at(NodeKind::Condition, condition);
+        self.add_at(NodeKind::Consequence, consequence);
+        self.add_at(NodeKind::Alternative, node.else_expression());
     }
 }
 

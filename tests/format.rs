@@ -31,6 +31,7 @@ macro_rules! fixture_tests {
 
 fixture_tests! {
     statements: "layout",
+    loops: "loops",
     spacing: "spacing",
     closures: "closures",
 }
@@ -50,6 +51,10 @@ fn long_lines_wrap_by_construct() {
         (
             "return {firstArgument, second}",
             "return {\n  firstArgument, second\n}\n",
+        ),
+        (
+            "return if first then 1 elseif second then 2 else 3",
+            "return if first\n  then 1\n  elseif second then 2\n  else 3\n",
         ),
     ] {
         assert_eq!(format(source, options).unwrap(), expected);

@@ -31,6 +31,7 @@ pub enum Role {
     Binary,
     Method,
     Angle,
+    Conditional(usize),
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -41,10 +42,18 @@ pub struct Mark {
     pub close: Option<usize>,
 }
 
+#[derive(PartialEq, Eq)]
+pub struct Conditional {
+    pub condition: Range<usize>,
+    pub consequence: Range<usize>,
+    pub alternative: Range<usize>,
+}
+
 #[derive(PartialEq)]
 pub struct Syntax<'a> {
     pub tokens: Vec<Token<'a>>,
     pub marks: Vec<Mark>,
+    pub conditionals: Vec<Conditional>,
 }
 
 impl<'a> Syntax<'a> {
@@ -53,6 +62,7 @@ impl<'a> Syntax<'a> {
         let mut syntax = Self {
             tokens: read_tokens(source, &parsed.tokens),
             marks: vec![Mark::default(); parsed.tokens.len()],
+            conditionals: Vec::new(),
         };
 
         syntax.mark_nodes(&parsed.nodes, &parsed.tokens);
@@ -66,7 +76,7 @@ impl<'a> Syntax<'a> {
             |offset| raw_tokens.partition_point(|token| token.start < offset);
         let range = |node: &Node| index_at(node.start)..index_at(node.end);
 
-        for node in nodes {
+        for (position, node) in nodes.iter().enumerate() {
             let start = index_at(node.start);
 
             match node.kind {
@@ -78,6 +88,18 @@ impl<'a> Syntax<'a> {
                 NodeKind::Unary => self.marks[start].role = Role::Unary,
                 NodeKind::Binary => self.marks[start].role = Role::Binary,
                 NodeKind::Method => self.marks[start].role = Role::Method,
+                NodeKind::Conditional => {
+                    self.marks[start].role =
+                        Role::Conditional(self.conditionals.len());
+                    self.conditionals.push(Conditional {
+                        condition: range(&nodes[position + 1]),
+                        consequence: range(&nodes[position + 2]),
+                        alternative: range(&nodes[position + 3]),
+                    });
+                }
+                NodeKind::Condition
+                | NodeKind::Consequence
+                | NodeKind::Alternative => {}
             }
         }
     }
