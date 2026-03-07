@@ -63,7 +63,7 @@ impl Printer {
             Kind::Line { flat } if frame.is_flat => {
                 self.write_text(flat, node.flat);
             }
-            Kind::Line { .. } => {
+            Kind::Line { .. } | Kind::HardLine => {
                 self.output.push('\n');
                 self.write_indent(frame.indent);
             }
@@ -92,6 +92,10 @@ impl Printer {
                     ..frame
                 });
             }
+            Kind::IfBroken { broken, flat } => self.pending.push(Frame {
+                document: if frame.is_flat { flat } else { broken },
+                ..frame
+            }),
         }
     }
 

@@ -6,17 +6,20 @@ pub struct DocId(u32);
 impl DocId {
     pub const LINE: Self = Self(0);
     pub const SOFT_LINE: Self = Self(1);
-    pub const INDENTED_LINE: Self = Self(2);
-    pub const SPACE: Self = Self(3);
+    pub const HARD_LINE: Self = Self(2);
+    pub const INDENTED_LINE: Self = Self(3);
+    pub const SPACE: Self = Self(4);
 }
 
 #[derive(Clone, Copy)]
 pub enum Kind<'a> {
     Text(&'a str),
     Line { flat: &'static str },
+    HardLine,
     Sequence { start: u32, end: u32 },
     Indent(DocId),
     Group(DocId),
+    IfBroken { broken: DocId, flat: DocId },
 }
 
 #[derive(Clone, Copy)]
@@ -27,9 +30,10 @@ pub struct Node<'a> {
     pub can_break: bool,
 }
 
-const SHARED_NODES: [Node<'static>; 4] = [
+const SHARED_NODES: [Node<'static>; 5] = [
     line(Kind::Line { flat: " " }, 1),
     line(Kind::Line { flat: "" }, 0),
+    line(Kind::HardLine, UNBOUNDED),
     line(Kind::Indent(DocId::LINE), 1),
     Node {
         kind: Kind::Text(" "),
@@ -104,6 +108,14 @@ impl<'a> Document<'a> {
         })
     }
 
+    pub fn if_broken(&mut self, broken: DocId, flat: DocId) -> DocId {
+        self.add(Node {
+            kind: Kind::IfBroken { broken, flat },
+            flat: self.node(flat).flat,
+            ..self.node(broken)
+        })
+    }
+
     pub fn concat<const N: usize>(&mut self, items: [DocId; N]) -> DocId {
         let start = self.start_sequence();
         self.pending.extend(items);
@@ -126,7 +138,7 @@ impl<'a> Document<'a> {
 
         let first_child = self.children.len() as u32;
         let mut sequence = Node {
-            kind: Kind::Text(""),
+            kind: Kind::HardLine,
             flat: 0,
             prefix: 0,
             can_break: false,

@@ -55,7 +55,38 @@ struct Layout<'a, 's> {
 
 impl<'a, 's> Layout<'a, 's> {
     fn line(&mut self, range: Range<usize>) -> DocId {
+        if self.is_header(&range) {
+            return self.header(range);
+        }
+
         self.sequence(range, DocId::INDENTED_LINE)
+    }
+
+    fn is_header(&self, range: &Range<usize>) -> bool {
+        range.len() >= 3
+            && matches!(self.text(range.start), "if" | "elseif" | "while")
+            && matches!(self.text(range.end - 1), "then" | "do")
+    }
+
+    fn header(&mut self, range: Range<usize>) -> DocId {
+        let condition =
+            self.sequence(range.start + 1..range.end - 1, DocId::LINE);
+        let head = self.token(range.start);
+        let tail = self.token(range.end - 1);
+
+        let body = self.document.concat([DocId::HARD_LINE, condition]);
+        let body = self.document.indent(body);
+        let broken = self.document.concat([head, body, DocId::HARD_LINE, tail]);
+        let flat = self.document.concat([
+            head,
+            DocId::SPACE,
+            condition,
+            DocId::SPACE,
+            tail,
+        ]);
+
+        let header = self.document.if_broken(broken, flat);
+        self.document.group(header)
     }
 
     fn sequence(&mut self, range: Range<usize>, after_comma: DocId) -> DocId {

@@ -53,6 +53,10 @@ fn long_lines_wrap_by_construct() {
             "return {\n  firstArgument, second\n}\n",
         ),
         (
+            "while firstCondition and second do end",
+            "while\n  firstCondition\n    and second\ndo\nend\n",
+        ),
+        (
             "return if first then 1 elseif second then 2 else 3",
             "return if first\n  then 1\n  elseif second then 2\n  else 3\n",
         ),
