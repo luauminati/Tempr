@@ -16,6 +16,12 @@ impl Token<'_> {
     }
 }
 
+impl PartialEq for Token<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind && self.text == other.text
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Role {
     #[default]
@@ -27,7 +33,7 @@ pub enum Role {
     Angle,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Mark {
     pub role: Role,
     pub starts_line: bool,
@@ -35,6 +41,7 @@ pub struct Mark {
     pub close: Option<usize>,
 }
 
+#[derive(PartialEq)]
 pub struct Syntax<'a> {
     pub tokens: Vec<Token<'a>>,
     pub marks: Vec<Mark>,

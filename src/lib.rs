@@ -57,6 +57,11 @@ fn format_on_this_thread(
     options: Options,
 ) -> Result<String, Error> {
     let syntax = Syntax::parse(source)?;
+    let formatted = layout::render(&syntax, options, source.len());
 
-    Ok(layout::render(&syntax, options, source.len()))
+    if Syntax::parse(&formatted)? != syntax {
+        return Err(Error::ChangedSyntax);
+    }
+
+    Ok(formatted)
 }

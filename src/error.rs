@@ -10,6 +10,8 @@ pub enum Error {
         message: String,
     },
     ParserFailure,
+    /// The output would not have the tokens and structure of the source.
+    ChangedSyntax,
 }
 
 impl fmt::Display for Error {
@@ -25,6 +27,9 @@ impl fmt::Display for Error {
             } => write!(formatter, "{line}:{column}: {message}"),
             Self::ParserFailure => {
                 formatter.write_str("the Luau parser failed")
+            }
+            Self::ChangedSyntax => {
+                formatter.write_str("formatting would change the syntax")
             }
         }
     }
