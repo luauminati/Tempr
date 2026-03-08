@@ -16,12 +16,12 @@ return choose(1,
   secondParameterWithALongName,
   thirdParameterWithALongName
 )
-  local result,
-    unused = collect(
-    firstParameterWithALongName,
-    secondParameterWithALongName,
-    thirdParameterWithALongName
-  ),
+  local result, unused =
+    collect(
+      firstParameterWithALongName,
+      secondParameterWithALongName,
+      thirdParameterWithALongName
+    ),
     nil
   return result, unused
 end)

@@ -58,6 +58,9 @@ impl<'a, 's> Layout<'a, 's> {
         if self.is_header(&range) {
             return self.header(range);
         }
+        if let Some(operator) = self.multiple_assignment(range.clone()) {
+            return self.assignment(range, operator);
+        }
 
         self.sequence(range, DocId::INDENTED_LINE)
     }
@@ -87,6 +90,40 @@ impl<'a, 's> Layout<'a, 's> {
 
         let header = self.document.if_broken(broken, flat);
         self.document.group(header)
+    }
+
+    fn multiple_assignment(&self, range: Range<usize>) -> Option<usize> {
+        let operator = range
+            .clone()
+            .find(|index| self.syntax.marks[*index].role == Role::Assignment)?;
+        let mut depth = 0;
+
+        for index in range.clone() {
+            let is_angle = self.syntax.marks[index].role == Role::Angle;
+
+            match self.text(index) {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth -= 1,
+                "<" if is_angle => depth += 1,
+                ">" if is_angle => depth -= 1,
+                "," if depth == 0 && operator + 1 < range.end => {
+                    return Some(operator);
+                }
+                _ => {}
+            }
+        }
+
+        None
+    }
+
+    fn assignment(&mut self, range: Range<usize>, operator: usize) -> DocId {
+        let targets = self.sequence(range.start..operator + 1, DocId::LINE);
+        let values = self.sequence(operator + 1..range.end, DocId::LINE);
+
+        let body = self.document.concat([DocId::LINE, values]);
+        let body = self.document.indent(body);
+        let assignment = self.document.concat([targets, body]);
+        self.document.group(assignment)
     }
 
     fn sequence(&mut self, range: Range<usize>, after_comma: DocId) -> DocId {
