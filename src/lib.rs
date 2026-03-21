@@ -56,12 +56,28 @@ fn format_on_this_thread(
     source: &str,
     options: Options,
 ) -> Result<String, Error> {
-    let syntax = Syntax::parse(source)?;
-    let formatted = layout::render(&syntax, options, source.len());
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let (shebang, code) = split_shebang(source);
+    let shebang_lines = u32::from(!shebang.is_empty());
+    let syntax =
+        Syntax::parse(code).map_err(|error| error.below(shebang_lines))?;
+    let formatted = layout::render(&syntax, options, code.len());
 
     if Syntax::parse(&formatted)? != syntax {
         return Err(Error::ChangedSyntax);
     }
 
-    Ok(formatted)
+    Ok(match shebang {
+        "" => formatted,
+        _ => format!("{}\n{formatted}", shebang.trim_end()),
+    })
+}
+
+fn split_shebang(source: &str) -> (&str, &str) {
+    if !source.starts_with("#!") {
+        return ("", source);
+    }
+
+    let end = source.find('\n').map_or(source.len(), |index| index + 1);
+    source.split_at(end)
 }

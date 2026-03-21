@@ -14,6 +14,15 @@ pub enum Error {
     ChangedSyntax,
 }
 
+impl Error {
+    pub(crate) fn below(mut self, lines: u32) -> Self {
+        if let Self::Syntax { line, .. } = &mut self {
+            *line += lines;
+        }
+        self
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

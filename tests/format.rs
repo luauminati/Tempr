@@ -71,6 +71,15 @@ fn long_lines_wrap_by_construct() {
 }
 
 #[test]
+fn line_endings_and_shebangs_are_normalized() {
+    assert_eq!(
+        formatted("\u{feff}#!/bin/luau\r\nlocal x=1 -- one\r\nreturn x"),
+        "#!/bin/luau\nlocal x = 1 -- one\nreturn x\n"
+    );
+    assert_eq!(formatted(""), "");
+}
+
+#[test]
 fn syntax_errors_have_positions() {
     let position = |source| match format(source, Options::default()) {
         Err(Error::Syntax { line, column, .. }) => (line, column),
@@ -78,6 +87,7 @@ fn syntax_errors_have_positions() {
     };
 
     assert_eq!(position("local x\nlocal ="), (2, 7));
+    assert_eq!(position("#!/bin/luau\nlocal ="), (2, 7));
 }
 
 #[test]

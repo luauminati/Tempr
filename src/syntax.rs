@@ -209,7 +209,7 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
             previous_end = token.end;
 
             Token {
-                text: &source[token.start..token.end],
+                text: source[token.start..token.end].trim_end(),
                 kind: token.kind,
                 follows_newline: gap.contains('\n'),
             }
