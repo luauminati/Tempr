@@ -106,23 +106,65 @@ impl<'a> Syntax<'a> {
 
     fn mark_brackets(&mut self) {
         let mut open = Vec::<OpenBracket>::new();
+        let mut commas = Vec::new();
+        let mut scope = 0;
+        let mut line_starts = 0;
+        let mut last_line_comment = 0;
 
         for index in 0..self.tokens.len() {
             let token = &self.tokens[index];
             let mark = &mut self.marks[index];
+            let previous_line_starts = line_starts;
+            scope += mark.indent;
+            line_starts += usize::from(mark.starts_line);
 
             if matches!(token.text, "<" | ">") && mark.role == Role::Plain {
                 mark.role = Role::Angle;
             }
 
             if let Some(close) = closing_bracket(token.text, mark.role) {
-                open.push(OpenBracket { index, close });
+                open.push(OpenBracket {
+                    index,
+                    close,
+                    first_comma: commas.len(),
+                    scope,
+                    line_starts,
+                });
+            } else if token.kind == TokenKind::LineComment {
+                last_line_comment = index;
+            } else if token.text == "," {
+                if open.last().is_some_and(|bracket| bracket.scope == scope) {
+                    commas.push(index);
+                }
             } else if let Some(bracket) =
                 open.pop_if(|bracket| bracket.close == token.text)
             {
                 self.marks[bracket.index].close = Some(index);
+
+                let holds_lines = previous_line_starts > bracket.line_starts
+                    || last_line_comment > bracket.index;
+                let is_list =
+                    commas.len() > bracket.first_comma || bracket.close == "}";
+
+                if holds_lines && is_list {
+                    let items = &commas[bracket.first_comma..];
+                    self.expand(bracket.index + 1..index, items);
+                }
+                commas.truncate(bracket.first_comma);
             }
         }
+    }
+
+    fn expand(&mut self, items: Range<usize>, commas: &[usize]) {
+        for comma in commas {
+            let next = self.code_from(comma + 1);
+
+            if next < items.end {
+                self.marks[next].starts_line = true;
+            }
+        }
+
+        self.indent(items);
     }
 
     fn indent(&mut self, range: Range<usize>) {
@@ -131,11 +173,21 @@ impl<'a> Syntax<'a> {
         self.marks[range.end].starts_line = true;
         self.marks[range.end].indent -= 1;
     }
+
+    fn code_from(&self, mut index: usize) -> usize {
+        while self.tokens[index].is_comment() {
+            index += 1;
+        }
+        index
+    }
 }
 
 struct OpenBracket {
     index: usize,
     close: &'static str,
+    first_comma: usize,
+    scope: i32,
+    line_starts: usize,
 }
 
 fn closing_bracket(text: &str, role: Role) -> Option<&'static str> {

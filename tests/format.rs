@@ -34,6 +34,7 @@ fixture_tests! {
     loops: "loops",
     spacing: "spacing",
     closures: "closures",
+    comments_in_containers: "container-comments",
 }
 
 #[test]
