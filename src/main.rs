@@ -34,6 +34,10 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
     let formatted = tempr::format(&source, request.options)
         .map_err(|error| format!("{}: {error}", request.input))?;
 
+    if request.is_check {
+        return Ok(ExitCode::from(u8::from(source != formatted)));
+    }
+
     write(&output_path(&request), &formatted)?;
     Ok(ExitCode::SUCCESS)
 }

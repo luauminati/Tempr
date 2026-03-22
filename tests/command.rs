@@ -27,6 +27,13 @@ fn standard_streams_are_formatted() {
 }
 
 #[test]
+fn check_reports_through_the_exit_code() {
+    assert_eq!(run(&["-", "--check"], "return 1\n").status.code(), Some(0));
+    assert_eq!(run(&["-", "--check"], "return  1").status.code(), Some(1));
+    assert_eq!(run(&["-", "--check"], "return =").status.code(), Some(2));
+}
+
+#[test]
 fn files_are_written_beside_the_input_by_default() {
     let directory = tempfile::tempdir().unwrap();
     let input = directory.path().join("input.luau");

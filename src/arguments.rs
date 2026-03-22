@@ -7,6 +7,7 @@ INPUT and OUTPUT may be '-' for standard input and output. OUTPUT defaults to
 INPUT with the extension .formatted.luau.
 
   -o, --output PATH  Where to write the result
+  --check            Exit with 1 if INPUT is not formatted, and write nothing
   --indent-width N   Columns per level (default 2)
   --column-width N   Wrapping width (default 80)
 ";
@@ -19,6 +20,7 @@ pub enum Command {
 pub struct Request {
     pub input: String,
     pub output: Option<String>,
+    pub is_check: bool,
     pub options: Options,
 }
 
@@ -27,6 +29,7 @@ pub fn parse(
 ) -> Result<Command, String> {
     let mut input = None;
     let mut output = None;
+    let mut is_check = false;
     let mut options = Options::default();
 
     while let Some(argument) = arguments.next() {
@@ -38,6 +41,7 @@ pub fn parse(
 
         match argument.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
+            "--check" => is_check = true,
             "-o" | "--output" => output = Some(value()?),
             "--indent-width" => options.indent_width = number(&value()?)?,
             "--column-width" => options.column_width = number(&value()?)?,
@@ -52,6 +56,7 @@ pub fn parse(
     Ok(Command::Format(Request {
         input: input.ok_or("expected an input")?,
         output,
+        is_check,
         options,
     }))
 }
