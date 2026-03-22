@@ -169,6 +169,11 @@ impl<'a> Document<'a> {
     }
 }
 
+/// Counts UTF-16 units, the columns most editors report.
 pub fn text_width(text: &str) -> u32 {
-    text.len() as u32
+    if text.is_ascii() {
+        text.len() as u32
+    } else {
+        text.encode_utf16().count() as u32
+    }
 }

@@ -71,6 +71,20 @@ fn long_lines_wrap_by_construct() {
 }
 
 #[test]
+fn width_counts_utf16_units() {
+    let options = Options {
+        column_width: 20,
+        ..Options::default()
+    };
+
+    let fits = "print(\"😀😀\", 1, 23)\n";
+    assert_eq!(format(fits, options).unwrap(), fits);
+
+    let too_long = "print(\"😀😀\", 1, 234)\n";
+    assert_ne!(format(too_long, options).unwrap(), too_long);
+}
+
+#[test]
 fn line_endings_and_shebangs_are_normalized() {
     assert_eq!(
         formatted("\u{feff}#!/bin/luau\r\nlocal x=1 -- one\r\nreturn x"),
