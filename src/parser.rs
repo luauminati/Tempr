@@ -149,6 +149,12 @@ impl Visitor for Parsed {
         }
     }
 
+    fn visit_const_assignment(&mut self, node: &ast::luau::ConstAssignment) {
+        if let Some(operator) = node.equal_token() {
+            self.add_at(NodeKind::Assignment, operator);
+        }
+    }
+
     fn visit_compound_op(&mut self, operator: &ast::CompoundOp) {
         self.add_at(NodeKind::Assignment, operator);
     }
