@@ -33,6 +33,7 @@ fixture_tests! {
     statements: "layout",
     loops: "loops",
     spacing: "spacing",
+    strings: "strings",
     closures: "closures",
     comments_in_containers: "container-comments",
 }

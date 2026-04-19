@@ -18,6 +18,9 @@ pub fn needs_space(
     let (left, left_role) = (left.0.text, left.1.role);
     let (right, right_role) = (right.0.text, right.1.role);
 
+    if opens_interpolation(left) || closes_interpolation(right) {
+        return false;
+    }
     if is_tight(left_role) || is_tight(right_role) {
         return left == ">" && (right == "=" || is_word(right));
     }
@@ -67,6 +70,14 @@ fn precedes_operand(text: &str, role: Role) -> bool {
 
 fn is_tight(role: Role) -> bool {
     matches!(role, Role::Method | Role::Angle)
+}
+
+fn opens_interpolation(text: &str) -> bool {
+    text.ends_with('{') && text.starts_with(['`', '}'])
+}
+
+fn closes_interpolation(text: &str) -> bool {
+    text.len() > 1 && text.starts_with('}')
 }
 
 fn is_word(text: &str) -> bool {
