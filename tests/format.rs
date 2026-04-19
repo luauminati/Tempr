@@ -36,6 +36,7 @@ fixture_tests! {
     strings: "strings",
     closures: "closures",
     comments_in_containers: "container-comments",
+    types: "types",
     attributes: "attributes",
 }
 

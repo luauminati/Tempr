@@ -78,9 +78,12 @@ impl Parsed {
         opening: &impl full_moon::node::Node,
         closing: &impl full_moon::node::Node,
     ) {
-        if let (Some(start), Some(end)) =
-            (opening.end_position(), closing.start_position())
-        {
+        let start = opening
+            .tokens()
+            .filter_map(|token| token.end_position())
+            .max();
+
+        if let (Some(start), Some(end)) = (start, closing.start_position()) {
             self.add(NodeKind::Body, start, end);
         }
     }
