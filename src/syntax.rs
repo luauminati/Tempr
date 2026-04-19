@@ -66,6 +66,7 @@ impl<'a> Syntax<'a> {
         };
 
         syntax.mark_nodes(&parsed.nodes, &parsed.tokens);
+        syntax.mark_attributes();
         syntax.mark_brackets();
 
         Ok(syntax)
@@ -100,6 +101,15 @@ impl<'a> Syntax<'a> {
                 NodeKind::Condition
                 | NodeKind::Consequence
                 | NodeKind::Alternative => {}
+            }
+        }
+    }
+
+    fn mark_attributes(&mut self) {
+        for index in 0..self.tokens.len() {
+            if self.tokens[index].text == "@" {
+                self.marks[index].starts_line = true;
+                self.marks[index + 2].starts_line = true;
             }
         }
     }

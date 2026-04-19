@@ -25,7 +25,7 @@ pub fn needs_space(
         return left == ">" && (right == "=" || is_word(right));
     }
     if matches!(right, ")" | "]" | "," | ";" | "." | ":" | "?")
-        || matches!(left, "(" | "[" | ".")
+        || matches!(left, "(" | "[" | "@" | ".")
     {
         return false;
     }
