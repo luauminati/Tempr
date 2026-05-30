@@ -3,15 +3,18 @@ name = "tempr"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "A fast Luau formatter"
+description = "A fast Luau formatter built on the official Luau parser"
 publish = false
 
 [dependencies]
-full_moon = { version = "2.2", features = ["luau"] }
 tempfile = "3.27"
 
+[build-dependencies]
+cc = "1.2"
+
+# Only src/parser.rs, the C++ boundary, allows unsafe code.
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [lints.clippy]
 all = "warn"

@@ -59,13 +59,14 @@ pub struct Syntax<'a> {
 impl<'a> Syntax<'a> {
     pub fn parse(source: &'a str) -> Result<Self, Error> {
         let parsed = Parsed::new(source)?;
+        let raw_tokens = parsed.tokens();
         let mut syntax = Self {
-            tokens: read_tokens(source, &parsed.tokens),
-            marks: vec![Mark::default(); parsed.tokens.len()],
+            tokens: read_tokens(source, raw_tokens),
+            marks: vec![Mark::default(); raw_tokens.len()],
             conditionals: Vec::new(),
         };
 
-        syntax.mark_nodes(&parsed.nodes, &parsed.tokens);
+        syntax.mark_nodes(parsed.nodes(), raw_tokens);
         syntax.mark_attributes();
         syntax.mark_brackets();
 
@@ -83,11 +84,18 @@ impl<'a> Syntax<'a> {
             match node.kind {
                 NodeKind::Statement => self.marks[start].starts_line = true,
                 NodeKind::Body => self.indent(range(node)),
+                NodeKind::DoBlock => {
+                    self.indent(start + 1..index_at(node.end) - 1);
+                }
                 NodeKind::Assignment => {
-                    self.marks[start].role = Role::Assignment;
+                    let operator = self.code_before(start);
+                    self.marks[operator].role = Role::Assignment;
                 }
                 NodeKind::Unary => self.marks[start].role = Role::Unary,
-                NodeKind::Binary => self.marks[start].role = Role::Binary,
+                NodeKind::Binary => {
+                    let operator = self.code_from(start);
+                    self.marks[operator].role = Role::Binary;
+                }
                 NodeKind::Method => self.marks[start].role = Role::Method,
                 NodeKind::Conditional => {
                     self.marks[start].role =
@@ -106,10 +114,25 @@ impl<'a> Syntax<'a> {
     }
 
     fn mark_attributes(&mut self) {
+        let mut in_list = false;
+
         for index in 0..self.tokens.len() {
-            if self.tokens[index].text == "@" {
+            let text = self.tokens[index].text;
+
+            if text.starts_with('@') {
                 self.marks[index].starts_line = true;
-                self.marks[index + 2].starts_line = true;
+                in_list = text == "@[";
+            }
+
+            let ends_attribute = if in_list {
+                text == "]"
+            } else {
+                text.starts_with('@')
+            };
+
+            if ends_attribute {
+                in_list = false;
+                self.marks[index + 1].starts_line = true;
             }
         }
     }
@@ -190,6 +213,15 @@ impl<'a> Syntax<'a> {
         }
         index
     }
+
+    fn code_before(&self, mut index: usize) -> usize {
+        index -= 1;
+
+        while self.tokens[index].is_comment() {
+            index -= 1;
+        }
+        index
+    }
 }
 
 struct OpenBracket {
@@ -203,7 +235,7 @@ struct OpenBracket {
 fn closing_bracket(text: &str, role: Role) -> Option<&'static str> {
     match text {
         "(" => Some(")"),
-        "[" => Some("]"),
+        "[" | "@[" => Some("]"),
         "{" => Some("}"),
         "<" if role == Role::Angle => Some(">"),
         _ => None,
@@ -215,11 +247,13 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
 
     raw.iter()
         .map(|token| {
-            let gap = &source[previous_end..token.start];
-            previous_end = token.end;
+            let start = token.start as usize;
+            let end = token.end as usize;
+            let gap = &source[previous_end..start];
+            previous_end = end;
 
             Token {
-                text: source[token.start..token.end].trim_end(),
+                text: &source[start..end],
                 kind: token.kind,
                 follows_newline: gap.contains('\n'),
             }
