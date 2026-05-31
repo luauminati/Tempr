@@ -58,6 +58,8 @@ pub struct Syntax<'a> {
 
 impl<'a> Syntax<'a> {
     pub fn parse(source: &'a str) -> Result<Self, Error> {
+        reject_nul(source)?;
+
         let parsed = Parsed::new(source)?;
         let raw_tokens = parsed.tokens();
         let mut syntax = Self {
@@ -259,4 +261,21 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
             }
         })
         .collect()
+}
+
+/// The official lexer takes NUL for the end of the source, which would drop
+/// everything after it.
+fn reject_nul(source: &str) -> Result<(), Error> {
+    let Some(offset) = source.find('\0') else {
+        return Ok(());
+    };
+
+    let before = &source[..offset];
+    let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+
+    Err(Error::Syntax {
+        line: before.matches('\n').count() as u32 + 1,
+        column: (offset - line_start) as u32 + 1,
+        message: "unexpected NUL byte".to_owned(),
+    })
 }

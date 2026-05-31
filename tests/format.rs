@@ -104,6 +104,7 @@ fn syntax_errors_have_positions() {
     };
 
     assert_eq!(position("local x\nlocal ="), (2, 7));
+    assert_eq!(position("return 1\n\0return 2"), (2, 1));
     assert_eq!(position("#!/bin/luau\nlocal ="), (2, 7));
 }
 
