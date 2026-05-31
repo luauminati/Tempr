@@ -37,7 +37,7 @@ fixture_tests! {
     closures: "closures",
     comments_in_containers: "container-comments",
     types: "types",
-    attributes: "attributes",
+    luau_extensions: "extensions",
 }
 
 #[test]
