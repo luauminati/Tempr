@@ -18,6 +18,8 @@ const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
 /// a caller, above all without compiler optimizations.
 const STACK_SIZE: usize = 32 * 1024 * 1024;
 
+const SMALL_SOURCE_LENGTH: usize = 4 * 1024;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
     /// Columns per level, from 1 to 16.
@@ -40,6 +42,10 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
         || !COLUMN_WIDTHS.contains(&options.column_width)
     {
         return Err(Error::InvalidOptions);
+    }
+
+    if source.len() <= SMALL_SOURCE_LENGTH {
+        return format_on_this_thread(source, options);
     }
 
     thread::scope(|scope| {
