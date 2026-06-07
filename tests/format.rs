@@ -109,6 +109,29 @@ fn syntax_errors_have_positions() {
 }
 
 #[test]
+fn hostile_nesting_does_not_overflow_the_stack() {
+    let nested = |depth| {
+        let functions = "return function() ".repeat(depth);
+        format!("{functions}{}", "end ".repeat(depth))
+    };
+
+    let format_on_small_stack = |source: String| {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024)
+            .spawn(move || format(&source, Options::default()))
+            .unwrap()
+            .join()
+            .unwrap()
+    };
+
+    assert!(format_on_small_stack(nested(300)).is_ok());
+    assert!(matches!(
+        format_on_small_stack(nested(5000)),
+        Err(Error::Syntax { .. })
+    ));
+}
+
+#[test]
 fn out_of_range_options_are_rejected() {
     for (indent_width, column_width) in [(0, 80), (17, 80), (2, 19), (2, 1001)]
     {
