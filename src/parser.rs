@@ -27,24 +27,50 @@ pub struct RawToken {
 #[repr(u32)]
 #[allow(dead_code, reason = "constructed by the shim")]
 pub enum NodeKind {
-    Statement,
-    Body,
-    DoBlock,
+    Block,
+    Do,
+    If,
+    While,
+    Repeat,
+    NumericFor,
+    GenericFor,
+    Return,
+    Jump,
+    Local,
     Assignment,
+    CallStatement,
+    FunctionStatement,
+    TypeAlias,
+    TypeFunction,
+    Atom,
+    Group,
+    Field,
+    Method,
+    Index,
+    Call,
+    Instantiate,
+    Function,
+    Table,
+    NamedItem,
+    KeyedItem,
     Unary,
     Binary,
-    Method,
+    Cast,
     Conditional,
-    Condition,
-    Consequence,
-    Alternative,
+    InterpolatedString,
+    Verbatim,
 }
 
+/// A syntax node. Nodes are in preorder: the ones after a node and before its
+/// end are its descendants, in the order of the source.
+#[derive(Clone)]
 #[repr(C)]
 pub struct Node {
     pub kind: NodeKind,
-    pub start: u32,
     pub end: u32,
+    pub depth: u32,
+    /// Binary: the precedence, negative if right associative.
+    pub value: i32,
 }
 
 #[repr(C)]

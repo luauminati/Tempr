@@ -3,7 +3,6 @@ mod error;
 mod layout;
 mod parser;
 mod printer;
-mod spacing;
 mod syntax;
 
 pub use error::Error;
@@ -63,7 +62,10 @@ fn format_on_this_thread(
         Syntax::parse(code).map_err(|error| error.below(shebang_lines))?;
     let formatted = layout::render(&syntax, options, code.len());
 
-    if Syntax::parse(&formatted)? != syntax {
+    let is_unchanged = Syntax::parse(&formatted)
+        .is_ok_and(|result| result.is_equivalent(&syntax));
+
+    if !is_unchanged {
         return Err(Error::ChangedSyntax);
     }
 

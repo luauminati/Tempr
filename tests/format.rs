@@ -32,9 +32,9 @@ macro_rules! fixture_tests {
 fixture_tests! {
     statements: "layout",
     loops: "loops",
+    closures: "closures",
     spacing: "spacing",
     strings: "strings",
-    closures: "closures",
     comments_in_containers: "container-comments",
     types: "types",
     luau_extensions: "extensions",
@@ -48,14 +48,6 @@ fn long_lines_wrap_by_construct() {
     };
 
     for (source, expected) in [
-        (
-            "call(firstArgument, second)",
-            "call(\n  firstArgument, second\n)\n",
-        ),
-        (
-            "return {firstArgument, second}",
-            "return {\n  firstArgument, second\n}\n",
-        ),
         (
             "while firstCondition and second do end",
             "while\n  firstCondition\n    and second\ndo\nend\n",

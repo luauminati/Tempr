@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 using namespace Luau;
@@ -32,24 +33,49 @@ struct Token
 
 enum class NodeKind : uint32_t
 {
-    Statement,
-    Body,
-    DoBlock,
+    Block,
+    Do,
+    If,
+    While,
+    Repeat,
+    NumericFor,
+    GenericFor,
+    Return,
+    Jump,
+    Local,
     Assignment,
+    CallStatement,
+    FunctionStatement,
+    TypeAlias,
+    TypeFunction,
+
+    Atom,
+    Group,
+    Field,
+    Method,
+    Index,
+    Call,
+    Instantiate,
+    Function,
+    Table,
+    NamedItem,
+    KeyedItem,
     Unary,
     Binary,
-    Method,
+    Cast,
     Conditional,
-    Condition,
-    Consequence,
-    Alternative,
+    InterpolatedString,
+    Verbatim,
 };
 
 struct Node
 {
     NodeKind kind;
-    uint32_t start;
     uint32_t end;
+
+    uint32_t depth;
+
+    int32_t value;
 };
 
 struct Parsed
@@ -106,95 +132,497 @@ public:
 
     using AstVisitor::visit;
 
-    void statements(AstStatBlock* block)
-    {
-        for (AstStat* statement : block->body)
-        {
-            add(NodeKind::Statement, statement->location);
-
-            if (auto nested = statement->as<AstStatBlock>())
-            {
-                add(NodeKind::DoBlock, nested->location);
-                statements(nested);
-            }
-            else
-            {
-                statement->visit(this);
-            }
-        }
-    }
-
     bool visit(AstStatBlock* block) override
     {
-        add(NodeKind::Body, block->location);
-        statements(block);
+        add(
+            NodeKind::Block,
+            [&]
+            {
+                for (AstStat* statement : block->body)
+                {
+                    if (statement->is<AstStatBlock>())
+                        add(NodeKind::Do, statement);
+                    else
+                        statement->visit(this);
+                }
+            }
+        );
         return false;
+    }
+
+    bool visit(AstStatIf* node) override
+    {
+        add(
+            NodeKind::If,
+            [&]
+            {
+                node->condition->visit(this);
+                node->thenbody->visit(this);
+
+                if (node->elsebody)
+                    node->elsebody->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatWhile* node) override
+    {
+        add(
+            NodeKind::While,
+            [&]
+            {
+                node->condition->visit(this);
+                node->body->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatRepeat* node) override
+    {
+        add(
+            NodeKind::Repeat,
+            [&]
+            {
+                node->body->visit(this);
+                node->condition->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatFor* node) override
+    {
+        add(
+            NodeKind::NumericFor,
+            [&]
+            {
+                binding(node->var);
+                node->from->visit(this);
+                node->to->visit(this);
+
+                if (node->step)
+                    node->step->visit(this);
+
+                node->body->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatForIn* node) override
+    {
+        add(
+            NodeKind::GenericFor,
+            [&]
+            {
+                bindings(node->vars);
+                expressions(node->values);
+                node->body->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatReturn* node) override
+    {
+        add(NodeKind::Return, [&] { expressions(node->list); });
+        return false;
+    }
+
+    bool visit(AstStatBreak*) override
+    {
+        return leaf(NodeKind::Jump);
+    }
+
+    bool visit(AstStatContinue*) override
+    {
+        return leaf(NodeKind::Jump);
     }
 
     bool visit(AstStatLocal* node) override
     {
-        if (node->values.size > 0)
-            add(NodeKind::Assignment, node->values.data[0]->location);
-        return true;
+        add(
+            NodeKind::Local,
+            [&]
+            {
+                bindings(node->vars);
+                expressions(node->values);
+            }
+        );
+        return false;
     }
 
     bool visit(AstStatAssign* node) override
     {
-        add(NodeKind::Assignment, node->values.data[0]->location);
-        return true;
+        add(
+            NodeKind::Assignment,
+            [&]
+            {
+                expressions(node->vars);
+                expressions(node->values);
+            }
+        );
+        return false;
     }
 
     bool visit(AstStatCompoundAssign* node) override
     {
-        add(NodeKind::Assignment, node->value->location);
-        return true;
+        add(
+            NodeKind::Assignment,
+            [&]
+            {
+                node->var->visit(this);
+                node->value->visit(this);
+            }
+        );
+        return false;
     }
 
-    bool visit(AstExprUnary* node) override
+    bool visit(AstStatExpr* node) override
     {
-        add(NodeKind::Unary, node->location);
-        return true;
+        add(NodeKind::CallStatement, node->expr);
+        return false;
     }
 
-    bool visit(AstExprBinary* node) override
+    bool visit(AstStatFunction* node) override
     {
-        add(NodeKind::Binary, Location(node->left->location.end, node->right->location.begin));
-        return true;
+        add(
+            NodeKind::FunctionStatement,
+            [&]
+            {
+                node->name->visit(this);
+                node->func->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatLocalFunction* node) override
+    {
+        add(NodeKind::FunctionStatement, node->func);
+        return false;
+    }
+
+    bool visit(AstStatTypeAlias* node) override
+    {
+        add(
+            NodeKind::TypeAlias,
+            [&]
+            {
+                for (AstGenericType* generic : node->generics)
+                    if (generic->defaultValue)
+                        generic->defaultValue->visit(this);
+
+                for (AstGenericTypePack* generic : node->genericPacks)
+                    if (generic->defaultValue)
+                        generic->defaultValue->visit(this);
+
+                node->type->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstStatTypeFunction* node) override
+    {
+        add(NodeKind::TypeFunction, node->body);
+        return false;
+    }
+
+    bool visit(AstStat* node) override
+    {
+        return verbatim(node);
+    }
+
+    bool visit(AstExpr*) override
+    {
+        return leaf(NodeKind::Atom);
+    }
+
+    bool visit(AstExprConstantString* node) override
+    {
+        return leaf(NodeKind::Atom, hash(node->value));
+    }
+
+    bool visit(AstExprGroup* node) override
+    {
+        add(NodeKind::Group, node->expr);
+        return false;
     }
 
     bool visit(AstExprIndexName* node) override
     {
-        if (node->op == ':')
-            add(NodeKind::Method, Location(node->opPosition, 1));
-        return true;
+        add(node->op == ':' ? NodeKind::Method : NodeKind::Field, [&] { node->expr->visit(this); });
+        return false;
+    }
+
+    bool visit(AstExprIndexExpr* node) override
+    {
+        add(
+            NodeKind::Index,
+            [&]
+            {
+                node->expr->visit(this);
+                node->index->visit(this);
+            }
+        );
+        return false;
+    }
+
+    // AstVisitor skips the type arguments of a method.
+    bool visit(AstExprCall* node) override
+    {
+        add(
+            NodeKind::Call,
+            [&]
+            {
+                if (node->typeArguments.size > 0)
+                    instantiate(node->func, node->typeArguments);
+                else
+                    node->func->visit(this);
+
+                expressions(node->args);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstExprInstantiate* node) override
+    {
+        instantiate(node->expr, node->typeArguments);
+        return false;
+    }
+
+    bool visit(AstExprFunction* node) override
+    {
+        add(
+            NodeKind::Function,
+            [&]
+            {
+                bindings(node->args);
+
+                if (node->varargAnnotation)
+                    varargBinding(node->varargAnnotation);
+                if (node->returnAnnotation)
+                    node->returnAnnotation->visit(this);
+
+                node->body->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstExprTable* node) override
+    {
+        add(
+            NodeKind::Table,
+            [&]
+            {
+                for (const AstExprTable::Item& item : node->items)
+                {
+                    switch (item.kind)
+                    {
+                    case AstExprTable::Item::Kind::List:
+                        item.value->visit(this);
+                        break;
+                    case AstExprTable::Item::Kind::Record:
+                        add(NodeKind::NamedItem, item.value);
+                        break;
+                    case AstExprTable::Item::Kind::General:
+                        add(
+                            NodeKind::KeyedItem,
+                            [&]
+                            {
+                                item.key->visit(this);
+                                item.value->visit(this);
+                            }
+                        );
+                        break;
+                    }
+                }
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstExprUnary* node) override
+    {
+        add(NodeKind::Unary, node->expr);
+        return false;
+    }
+
+    bool visit(AstExprBinary* node) override
+    {
+        add(
+            NodeKind::Binary,
+            [&]
+            {
+                node->left->visit(this);
+                node->right->visit(this);
+            },
+            precedence(node->op)
+        );
+        return false;
+    }
+
+    bool visit(AstExprTypeAssertion* node) override
+    {
+        add(
+            NodeKind::Cast,
+            [&]
+            {
+                node->expr->visit(this);
+                node->annotation->visit(this);
+            }
+        );
+        return false;
     }
 
     bool visit(AstExprIfElse* node) override
     {
-        add(NodeKind::Conditional, node->location);
-        add(NodeKind::Condition, node->condition->location);
-        add(NodeKind::Consequence, node->trueExpr->location);
-        add(NodeKind::Alternative, node->falseExpr->location);
-        return true;
+        add(
+            NodeKind::Conditional,
+            [&]
+            {
+                node->condition->visit(this);
+                node->trueExpr->visit(this);
+                node->falseExpr->visit(this);
+            }
+        );
+        return false;
     }
 
-    bool visit(AstType*) override
+    bool visit(AstExprInterpString* node) override
     {
-        return true;
+        add(NodeKind::InterpolatedString, [&] { expressions(node->expressions); });
+        return false;
     }
 
-    bool visit(AstTypePack*) override
+    bool visit(AstType* node) override
     {
-        return true;
+        return verbatim(node);
+    }
+
+    bool visit(AstTypePack* node) override
+    {
+        return verbatim(node);
     }
 
 private:
     const LineTable& lines;
     std::vector<Node>& nodes;
+    uint32_t depth = 0;
 
-    void add(NodeKind kind, const Location& location)
+    template<typename Children>
+    void add(NodeKind kind, const Children& children, int32_t value = 0)
     {
-        nodes.push_back({kind, lines.offset(location.begin), lines.offset(location.end)});
+        size_t index = nodes.size();
+        nodes.push_back({kind, 0, depth++, value});
+
+        if constexpr (std::is_invocable_v<Children>)
+            children();
+        else
+            children->visit(this);
+
+        --depth;
+        nodes[index].end = uint32_t(nodes.size());
+    }
+
+    bool leaf(NodeKind kind, int32_t value = 0)
+    {
+        add(kind, [] {}, value);
+        return false;
+    }
+
+    bool verbatim(AstNode* node)
+    {
+        return leaf(NodeKind::Verbatim, int32_t(lines.offset(node->location.end)));
+    }
+
+    void binding(AstLocal* local)
+    {
+        if (local && local->annotation)
+            local->annotation->visit(this);
+    }
+
+    void varargBinding(AstTypePack* annotation)
+    {
+        if (auto variadic = annotation->as<AstTypePackVariadic>())
+            variadic->variadicType->visit(this);
+        else
+            annotation->visit(this);
+    }
+
+    void bindings(const AstArray<AstLocal*>& locals)
+    {
+        for (AstLocal* local : locals)
+            binding(local);
+    }
+
+    void expressions(const AstArray<AstExpr*>& list)
+    {
+        for (AstExpr* expression : list)
+            expression->visit(this);
+    }
+
+    void instantiate(AstExpr* expression, const AstArray<AstTypeOrPack>& arguments)
+    {
+        add(
+            NodeKind::Instantiate,
+            [&]
+            {
+                expression->visit(this);
+                typeArguments(arguments);
+            }
+        );
+    }
+
+    void typeArguments(const AstArray<AstTypeOrPack>& arguments)
+    {
+        for (const AstTypeOrPack& argument : arguments)
+        {
+            if (argument.type)
+                argument.type->visit(this);
+            else
+                argument.typePack->visit(this);
+        }
+    }
+
+    static int32_t precedence(AstExprBinary::Op op)
+    {
+        switch (op)
+        {
+        case AstExprBinary::Or:
+            return 1;
+        case AstExprBinary::And:
+            return 2;
+        case AstExprBinary::Concat:
+            return -4;
+        case AstExprBinary::Add:
+        case AstExprBinary::Sub:
+            return 5;
+        case AstExprBinary::Mul:
+        case AstExprBinary::Div:
+        case AstExprBinary::FloorDiv:
+        case AstExprBinary::Mod:
+            return 6;
+        case AstExprBinary::Op::Pow:
+            return -7;
+        default:
+            return 3;
+        }
+    }
+
+    static int32_t hash(const AstArray<char>& text)
+    {
+        uint32_t result = 2166136261;
+
+        for (char character : text)
+            result = (result ^ uint8_t(character)) * 16777619;
+
+        return int32_t(result);
     }
 };
 
@@ -264,7 +692,8 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size)
     parsed->tokens = parsed->tokenStorage.data();
     parsed->tokenCount = parsed->tokenStorage.size();
 
-    NodeCollector(lines, parsed->nodeStorage).statements(result.root);
+    NodeCollector collector(lines, parsed->nodeStorage);
+    result.root->visit(&collector);
     parsed->nodes = parsed->nodeStorage.data();
     parsed->nodeCount = parsed->nodeStorage.size();
 

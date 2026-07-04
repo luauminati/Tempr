@@ -4,18 +4,25 @@ const UNBOUNDED: u32 = u32::MAX;
 pub struct DocId(u32);
 
 impl DocId {
-    pub const LINE: Self = Self(0);
-    pub const SOFT_LINE: Self = Self(1);
-    pub const HARD_LINE: Self = Self(2);
-    pub const INDENTED_LINE: Self = Self(3);
-    pub const SPACE: Self = Self(4);
+    pub const EMPTY: Self = Self(0);
+    pub const SPACE: Self = Self(1);
+    /// A space, or a newline if its group is broken.
+    pub const LINE: Self = Self(2);
+    /// Nothing, or a newline if its group is broken.
+    pub const SOFT_LINE: Self = Self(3);
+    pub const HARD_LINE: Self = Self(4);
+    /// A newline, unless the line is still empty.
+    pub const FRESH_LINE: Self = Self(5);
+    pub const BREAK: Self = Self(6);
 }
 
 #[derive(Clone, Copy)]
 pub enum Kind<'a> {
     Text(&'a str),
+    Comment(&'a str),
     Line { flat: &'static str },
     HardLine,
+    FreshLine,
     Sequence { start: u32, end: u32 },
     Indent(DocId),
     Group(DocId),
@@ -30,18 +37,29 @@ pub struct Node<'a> {
     pub can_break: bool,
 }
 
-const SHARED_NODES: [Node<'static>; 5] = [
+const SHARED_NODES: [Node<'static>; 7] = [
+    text(""),
+    text(" "),
     line(Kind::Line { flat: " " }, 1),
     line(Kind::Line { flat: "" }, 0),
     line(Kind::HardLine, UNBOUNDED),
-    line(Kind::Indent(DocId::LINE), 1),
+    line(Kind::FreshLine, UNBOUNDED),
     Node {
-        kind: Kind::Text(" "),
-        flat: 1,
-        prefix: 1,
-        can_break: false,
+        flat: UNBOUNDED,
+        ..text("")
     },
 ];
+
+const fn text(text: &'static str) -> Node<'static> {
+    let width = text.len() as u32;
+
+    Node {
+        kind: Kind::Text(text),
+        flat: width,
+        prefix: width,
+        can_break: false,
+    }
+}
 
 const fn line(kind: Kind<'static>, flat: u32) -> Node<'static> {
     Node {
@@ -62,16 +80,19 @@ pub struct SequenceStart(usize);
 
 impl<'a> Document<'a> {
     pub fn new() -> Self {
-        Self {
-            nodes: SHARED_NODES.to_vec(),
+        let mut document = Self {
+            nodes: Vec::new(),
             children: Vec::new(),
             pending: Vec::new(),
-        }
+        };
+        document.clear();
+        document
     }
 
     pub fn clear(&mut self) {
-        self.nodes.truncate(SHARED_NODES.len());
         self.children.clear();
+        self.nodes.clear();
+        self.nodes.extend(SHARED_NODES);
     }
 
     pub fn node(&self, id: DocId) -> Node<'a> {
@@ -91,6 +112,13 @@ impl<'a> Document<'a> {
             flat: if newline.is_some() { UNBOUNDED } else { prefix },
             prefix,
             can_break: newline.is_some(),
+        })
+    }
+
+    pub fn comment(&mut self, text: &'a str) -> DocId {
+        self.add(Node {
+            kind: Kind::Comment(text),
+            ..self.node(DocId::HARD_LINE)
         })
     }
 
@@ -137,12 +165,7 @@ impl<'a> Document<'a> {
         }
 
         let first_child = self.children.len() as u32;
-        let mut sequence = Node {
-            kind: Kind::HardLine,
-            flat: 0,
-            prefix: 0,
-            can_break: false,
-        };
+        let mut sequence = self.nodes[DocId::EMPTY.0 as usize];
 
         for item in self.pending.drain(start.0..) {
             let node = self.nodes[item.0 as usize];

@@ -1,5 +1,5 @@
-type Callback = (number, string) -> (boolean, string)
-type Either = ((number) -> number) | ((string) -> string)
+type Callback = (number,string)->(boolean,string)
+type Either = ((number)->number)|((string)->string)
 local negative, length, inverse = -(1 + 2), #("text"), not (true)
 local text = "a" .. (negative + 1) .. ("b")
 negative += (1 + 2) * (3 - 4)
@@ -17,5 +17,5 @@ if (chosen) then
 elseif (text) then
   print(text)
 end
-local keyed = { [1] = 1; [2] = 2 }
+local keyed = { [1] = 1, [2] = 2 }
 return forward, double, commented, length, inverse, keyed

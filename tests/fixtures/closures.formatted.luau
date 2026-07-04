@@ -7,9 +7,11 @@ local function collect(
     + secondParameterWithALongName
     + thirdParameterWithALongName
 end
-consume(function(value)
-  return value
-end)
+consume(
+  function(value)
+    return value
+  end
+)
 return choose(
   1,
   function(

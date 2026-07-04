@@ -1,30 +1,37 @@
 use crate::{
     Options,
-    document::{DocId, Document, Kind, text_width},
+    document::{DocId, Document, Kind, Node, text_width},
 };
+use std::iter;
 
 #[derive(Clone, Copy)]
 struct Frame {
     document: DocId,
-    indent: u32,
+    level: u32,
     is_flat: bool,
     following: u32,
 }
 
-pub struct Printer {
+pub struct Printer<'a> {
     output: String,
-    column: u32,
     options: Options,
+    column: u32,
+    level: u32,
+    is_line_empty: bool,
+    comment: Option<&'a str>,
     /// An explicit stack, so nesting cannot overflow the thread's.
     pending: Vec<Frame>,
 }
 
-impl Printer {
+impl<'a> Printer<'a> {
     pub fn new(options: Options, capacity: usize) -> Self {
         Self {
             output: String::with_capacity(capacity),
-            column: 0,
             options,
+            column: 0,
+            level: 0,
+            is_line_empty: true,
+            comment: None,
             pending: Vec::new(),
         }
     }
@@ -33,17 +40,10 @@ impl Printer {
         self.output
     }
 
-    pub fn print_line(
-        &mut self,
-        document: &Document<'_>,
-        root: DocId,
-        depth: u32,
-    ) {
-        let indent = depth * self.options.indent_width;
-        self.write_indent(indent);
+    pub fn print_line(&mut self, document: &Document<'a>, root: DocId) {
         self.pending.push(Frame {
             document: root,
-            indent,
+            level: 0,
             is_flat: false,
             following: 0,
         });
@@ -52,20 +52,28 @@ impl Printer {
             self.print(document, frame);
         }
 
-        self.output.push('\n');
+        self.newline(0);
     }
 
-    fn print(&mut self, document: &Document<'_>, frame: Frame) {
+    fn print(&mut self, document: &Document<'a>, frame: Frame) {
         let node = document.node(frame.document);
 
         match node.kind {
-            Kind::Text(text) => self.write_text(text, node.flat),
-            Kind::Line { flat } if frame.is_flat => {
-                self.write_text(flat, node.flat);
+            Kind::Text(text) => self.write_text(text, node),
+            Kind::Comment(text) => {
+                if self.comment.is_some() {
+                    self.newline(frame.level + 1);
+                }
+                self.comment = Some(text);
             }
-            Kind::Line { .. } | Kind::HardLine => {
-                self.output.push('\n');
-                self.write_indent(frame.indent);
+            Kind::Line { flat } if frame.is_flat => {
+                self.write_text(flat, node);
+            }
+            Kind::Line { .. } | Kind::HardLine => self.newline(frame.level),
+            Kind::FreshLine => {
+                if !self.is_line_empty || self.comment.is_some() {
+                    self.newline(frame.level);
+                }
             }
             Kind::Sequence { start, end } => {
                 self.push_sequence(
@@ -76,27 +84,26 @@ impl Printer {
             }
             Kind::Indent(content) => self.pending.push(Frame {
                 document: content,
-                indent: frame.indent + self.options.indent_width,
+                level: frame.level + 1,
                 ..frame
             }),
-            Kind::Group(content) => {
-                let width = self
-                    .column
-                    .saturating_add(node.flat)
-                    .saturating_add(frame.following);
-
-                self.pending.push(Frame {
-                    document: content,
-                    is_flat: frame.is_flat
-                        || width <= self.options.column_width,
-                    ..frame
-                });
-            }
+            Kind::Group(content) => self.pending.push(Frame {
+                document: content,
+                is_flat: frame.is_flat || self.fits(node.flat, frame),
+                ..frame
+            }),
             Kind::IfBroken { broken, flat } => self.pending.push(Frame {
                 document: if frame.is_flat { flat } else { broken },
                 ..frame
             }),
         }
+    }
+
+    fn fits(&self, flat: u32, frame: Frame) -> bool {
+        self.column
+            .saturating_add(flat)
+            .saturating_add(frame.following)
+            <= self.options.column_width
     }
 
     fn push_sequence(
@@ -125,17 +132,51 @@ impl Printer {
         }
     }
 
-    fn write_text(&mut self, text: &str, flat_width: u32) {
+    fn write_text(&mut self, text: &str, node: Node<'_>) {
+        if text.is_empty() {
+            return;
+        }
+
+        self.start_line();
         self.output.push_str(text);
         self.column = match text.rfind('\n') {
             Some(newline) => text_width(&text[newline + 1..]),
-            None => self.column + flat_width,
+            None => self.column + node.flat,
         };
     }
 
-    fn write_indent(&mut self, indent: u32) {
-        self.output
-            .extend(std::iter::repeat_n(' ', indent as usize));
-        self.column = indent;
+    fn start_line(&mut self) {
+        if !self.is_line_empty {
+            return;
+        }
+
+        let width = self.indent_width(self.level) as usize;
+        self.is_line_empty = false;
+        self.output.extend(iter::repeat_n(' ', width));
+    }
+
+    fn newline(&mut self, level: u32) {
+        // Only separators end in a space: a comment may have moved one to
+        // the end of the line.
+        while self.output.ends_with(' ') {
+            self.output.pop();
+        }
+
+        if let Some(comment) = self.comment.take() {
+            if !self.is_line_empty {
+                self.output.push(' ');
+            }
+            self.start_line();
+            self.output.push_str(comment);
+        }
+
+        self.output.push('\n');
+        self.level = level;
+        self.column = self.indent_width(level);
+        self.is_line_empty = true;
+    }
+
+    fn indent_width(&self, level: u32) -> u32 {
+        level * self.options.indent_width
     }
 }
