@@ -48,8 +48,9 @@ impl<'s> Layout<'s> {
 
     fn arguments(&mut self, children: Children) {
         if self.peek() != "(" {
-            self.space();
+            self.insert("(");
             self.expression(children.next);
+            self.insert(")");
             return;
         }
 

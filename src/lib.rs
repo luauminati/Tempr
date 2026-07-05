@@ -34,6 +34,15 @@ impl Default for Options {
     }
 }
 
+/// Formats source, or fails if it does not parse or an option is out of range.
+///
+/// ```
+/// use tempr::{Options, format};
+///
+/// let options = Options { column_width: 100, ..Options::default() };
+/// assert_eq!(format("print{1,2}", options)?, "print({ 1, 2 })\n");
+/// # Ok::<(), tempr::Error>(())
+/// ```
 pub fn format(source: &str, options: Options) -> Result<String, Error> {
     if !INDENT_WIDTHS.contains(&options.indent_width)
         || !COLUMN_WIDTHS.contains(&options.column_width)
