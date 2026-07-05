@@ -33,6 +33,7 @@ fixture_tests! {
     statements: "layout",
     loops: "loops",
     closures: "closures",
+    operators: "operators",
     spacing: "spacing",
     strings: "strings",
     comments_in_containers: "container-comments",
@@ -50,7 +51,7 @@ fn long_lines_wrap_by_construct() {
     for (source, expected) in [
         (
             "while firstCondition and second do end",
-            "while\n  firstCondition\n    and second\ndo\nend\n",
+            "while\n  firstCondition\n  and second\ndo\nend\n",
         ),
         (
             "local first, second = firstValue, 2",

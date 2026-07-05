@@ -1,7 +1,17 @@
 use super::{Children, DocId, Layout, NodeKind};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hang {
+    Indented,
+    Aligned,
+}
+
 impl<'s> Layout<'s> {
     pub(super) fn expression(&mut self, index: usize) {
+        self.hung_expression(index, Hang::Indented);
+    }
+
+    pub(super) fn hung_expression(&mut self, index: usize, hang: Hang) {
         let mut children = self.children(index);
 
         match self.kind(index) {
@@ -18,7 +28,7 @@ impl<'s> Layout<'s> {
             }
             NodeKind::Table => self.braced(children, Self::table_item),
             NodeKind::Unary => self.unary(children),
-            NodeKind::Binary => self.binary(index),
+            NodeKind::Binary => self.binary(index, hang),
             NodeKind::Cast => {
                 let value = self.child(&mut children);
                 self.expression(value);
@@ -52,7 +62,7 @@ impl<'s> Layout<'s> {
             layout.token();
             layout.indent(|layout| {
                 layout.separate(DocId::SOFT_LINE);
-                layout.expression(content);
+                layout.hung_expression(content, Hang::Aligned);
                 layout.trailing_comments();
             });
             layout.push(DocId::SOFT_LINE);
@@ -125,7 +135,7 @@ impl<'s> Layout<'s> {
     ///   and second
     ///   and third
     /// ```
-    fn binary(&mut self, index: usize) {
+    fn binary(&mut self, index: usize, hang: Hang) {
         let mut operands = Vec::new();
         let precedence = self.node(index).value;
         self.operands(index, precedence, true, &mut operands);
@@ -137,7 +147,10 @@ impl<'s> Layout<'s> {
                 layout.push(*operand);
             }
         });
-        let rest = self.document.indent(rest);
+        let rest = match hang {
+            Hang::Indented => self.document.indent(rest),
+            Hang::Aligned => rest,
+        };
         let stacked = self.document.concat([first, rest]);
         let stacked = self.document.group(stacked);
 

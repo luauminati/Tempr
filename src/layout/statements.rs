@@ -1,4 +1,5 @@
 use super::{Children, DocId, Layout, NodeKind, Printer, lists::ListEnd};
+use crate::layout::expressions::Hang;
 
 impl<'s> Layout<'s> {
     pub(super) fn root(&mut self, printer: &mut Printer<'s>) {
@@ -76,7 +77,7 @@ impl<'s> Layout<'s> {
                 self.block_until_keyword(body);
                 self.space();
                 let condition = self.child(&mut children);
-                self.expression(condition);
+                self.hung_expression(condition, Hang::Indented);
             }
             NodeKind::NumericFor | NodeKind::GenericFor => {
                 self.for_statement(children);
@@ -127,7 +128,7 @@ impl<'s> Layout<'s> {
     /// ```lua
     /// if
     ///   first
-    ///     and second
+    ///   and second
     /// then
     /// ```
     fn header(&mut self, children: &mut Children) {
@@ -136,7 +137,7 @@ impl<'s> Layout<'s> {
         let condition = self.build(|layout| {
             layout.trailing_comments();
             let condition = layout.child(children);
-            layout.expression(condition);
+            layout.hung_expression(condition, Hang::Aligned);
             layout.trailing_comments();
         });
         let tail = self.build(Self::token);
