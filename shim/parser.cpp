@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace Luau;
@@ -65,6 +66,24 @@ enum class NodeKind : uint32_t
     Cast,
     Conditional,
     InterpolatedString,
+
+    TypeReference,
+    TypeSingleton,
+    TypeTable,
+    TypeArray,
+    TypeProperty,
+    TypeIndexer,
+    TypeCallback,
+    Typeof,
+    Union,
+    Intersection,
+    Optional,
+    TypeGroup,
+    TypePack,
+    BareTypePack,
+    VariadicPack,
+    GenericPack,
+
     Verbatim,
 };
 
@@ -505,9 +524,112 @@ public:
         return verbatim(node);
     }
 
-    bool visit(AstTypePack* node) override
+    bool visit(AstTypeReference* node) override
     {
-        return verbatim(node);
+        add(NodeKind::TypeReference, [&] { typeArguments(node->parameters); }, node->hasParameterList);
+        return false;
+    }
+
+    bool visit(AstTypeSingletonBool*) override
+    {
+        return leaf(NodeKind::TypeSingleton);
+    }
+
+    bool visit(AstTypeSingletonString* node) override
+    {
+        return leaf(NodeKind::TypeSingleton, hash(node->value));
+    }
+
+    bool visit(AstTypeTable* node) override
+    {
+        const AstTableIndexer* indexer = node->indexer;
+        bool isArray = node->props.size == 0 && indexer && indexer->location.begin == indexer->resultType->location.begin;
+
+        if (isArray)
+        {
+            add(NodeKind::TypeArray, indexer->resultType);
+            return false;
+        }
+
+        add(
+            NodeKind::TypeTable,
+            [&]
+            {
+                for (const AstTableProp& property : node->props)
+                {
+                    if (indexer && indexer->location.begin < property.location.begin)
+                        typeIndexer(std::exchange(indexer, nullptr));
+
+                    add(NodeKind::TypeProperty, property.type);
+                }
+
+                if (indexer)
+                    typeIndexer(indexer);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstTypeFunction* node) override
+    {
+        add(
+            NodeKind::TypeCallback,
+            [&]
+            {
+                typeList(node->argTypes);
+                node->returnTypes->visit(this);
+            }
+        );
+        return false;
+    }
+
+    bool visit(AstTypeTypeof* node) override
+    {
+        add(NodeKind::Typeof, node->expr);
+        return false;
+    }
+
+    bool visit(AstTypeOptional*) override
+    {
+        return leaf(NodeKind::Optional);
+    }
+
+    bool visit(AstTypeUnion* node) override
+    {
+        add(NodeKind::Union, [&] { types(node->types); });
+        return false;
+    }
+
+    bool visit(AstTypeIntersection* node) override
+    {
+        add(NodeKind::Intersection, [&] { types(node->types); });
+        return false;
+    }
+
+    bool visit(AstTypeGroup* node) override
+    {
+        add(NodeKind::TypeGroup, node->type);
+        return false;
+    }
+
+    bool visit(AstTypePackExplicit* node) override
+    {
+        const AstTypeList& list = node->typeList;
+        bool isBare = list.types.size == 1 && !list.tailType && list.types.data[0]->location.begin == node->location.begin;
+
+        add(isBare ? NodeKind::BareTypePack : NodeKind::TypePack, [&] { typeList(list); });
+        return false;
+    }
+
+    bool visit(AstTypePackVariadic* node) override
+    {
+        add(NodeKind::VariadicPack, node->variadicType);
+        return false;
+    }
+
+    bool visit(AstTypePackGeneric*) override
+    {
+        return leaf(NodeKind::GenericPack);
     }
 
 private:
@@ -579,6 +701,20 @@ private:
         );
     }
 
+    void types(const AstArray<AstType*>& list)
+    {
+        for (AstType* type : list)
+            type->visit(this);
+    }
+
+    void typeList(const AstTypeList& list)
+    {
+        types(list.types);
+
+        if (list.tailType)
+            list.tailType->visit(this);
+    }
+
     void typeArguments(const AstArray<AstTypeOrPack>& arguments)
     {
         for (const AstTypeOrPack& argument : arguments)
@@ -588,6 +724,18 @@ private:
             else
                 argument.typePack->visit(this);
         }
+    }
+
+    void typeIndexer(const AstTableIndexer* indexer)
+    {
+        add(
+            NodeKind::TypeIndexer,
+            [&]
+            {
+                indexer->indexType->visit(this);
+                indexer->resultType->visit(this);
+            }
+        );
     }
 
     static int32_t precedence(AstExprBinary::Op op)

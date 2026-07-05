@@ -1,5 +1,5 @@
-type Callback = (number,string)->(boolean,string)
-type Either = ((number)->number)|((string)->string)
+type Callback = (number, string) -> (boolean, string)
+type Either = ((number) -> number) | ((string) -> string)
 local negative, length, inverse = -(1 + 2), #("text"), not (true)
 local text = "a" .. (negative + 1) .. ("b")
 negative += (1 + 2) * (3 - 4)

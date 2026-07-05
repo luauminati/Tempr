@@ -168,7 +168,7 @@ impl<'s> Layout<'s> {
         if self.take(":") {
             self.space();
             let annotation = self.child(children);
-            self.verbatim(annotation);
+            self.type_annotation(annotation);
         }
     }
 
@@ -313,16 +313,23 @@ impl<'s> Layout<'s> {
         self.type_parameters(&mut children);
 
         let parameters = self.build(|layout| layout.parameters(&mut children));
+        let mut has_table_result = false;
         let result = self.build(|layout| {
             if layout.take(":") {
                 layout.space();
                 let result = layout.child(&mut children);
-                layout.verbatim(result);
+                has_table_result = layout.kind(result) == NodeKind::TypeTable;
+                layout.type_annotation(result);
             }
         });
 
-        let signature = self.document.concat([parameters, result]);
-        let signature = self.document.group(signature);
+        let signature = if has_table_result {
+            let parameters = self.document.group(parameters);
+            self.document.concat([parameters, result])
+        } else {
+            let signature = self.document.concat([parameters, result]);
+            self.document.group(signature)
+        };
         self.push(signature);
 
         let body = self.child(&mut children);
@@ -372,6 +379,6 @@ impl<'s> Layout<'s> {
 
         let definition = self.child(&mut children);
         self.space();
-        self.verbatim(definition);
+        self.type_annotation(definition);
     }
 }

@@ -17,7 +17,7 @@ impl Token<'_> {
     }
 
     fn is_significant(&self) -> bool {
-        !self.is_comment() && !matches!(self.text, "," | ";")
+        !self.is_comment() && !matches!(self.text, "," | ";" | "|" | "&")
     }
 }
 

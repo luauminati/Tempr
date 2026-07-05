@@ -25,7 +25,7 @@ impl<'s> Layout<'s> {
                 self.space();
                 self.word();
                 let target = self.child(&mut children);
-                self.verbatim(target);
+                self.type_annotation(target);
             }
             NodeKind::Conditional => self.conditional(index),
             NodeKind::InterpolatedString => {

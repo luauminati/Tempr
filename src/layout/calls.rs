@@ -39,7 +39,7 @@ impl<'s> Layout<'s> {
     fn instantiation(&mut self, children: Children) {
         self.token();
         self.token();
-        let items = self.items(children, ListEnd::Bracket, Self::verbatim);
+        let items = self.items(children, ListEnd::Bracket, Self::type_argument);
         let items = self.join(&items, DocId::SPACE);
         self.push(items);
         self.token();

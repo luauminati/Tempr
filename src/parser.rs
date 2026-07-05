@@ -58,6 +58,22 @@ pub enum NodeKind {
     Cast,
     Conditional,
     InterpolatedString,
+    TypeReference,
+    TypeSingleton,
+    TypeTable,
+    TypeArray,
+    TypeProperty,
+    TypeIndexer,
+    TypeCallback,
+    Typeof,
+    Union,
+    Intersection,
+    Optional,
+    TypeGroup,
+    TypePack,
+    BareTypePack,
+    VariadicPack,
+    GenericPack,
     Verbatim,
 }
 
@@ -70,6 +86,7 @@ pub struct Node {
     pub end: u32,
     pub depth: u32,
     /// Binary: the precedence, negative if right associative.
+    /// TypeReference: whether it has a parameter list.
     pub value: i32,
 }
 
