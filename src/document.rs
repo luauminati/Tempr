@@ -14,6 +14,8 @@ impl DocId {
     /// A newline, unless the line is still empty.
     pub const FRESH_LINE: Self = Self(5);
     pub const BREAK: Self = Self(6);
+    pub const TRAILING_COMMA: Self = Self(7);
+    const COMMA: Self = Self(8);
 }
 
 #[derive(Clone, Copy)]
@@ -37,7 +39,7 @@ pub struct Node<'a> {
     pub can_break: bool,
 }
 
-const SHARED_NODES: [Node<'static>; 7] = [
+const SHARED_NODES: [Node<'static>; 9] = [
     text(""),
     text(" "),
     line(Kind::Line { flat: " " }, 1),
@@ -48,6 +50,14 @@ const SHARED_NODES: [Node<'static>; 7] = [
         flat: UNBOUNDED,
         ..text("")
     },
+    Node {
+        kind: Kind::IfBroken {
+            broken: DocId::COMMA,
+            flat: DocId::EMPTY,
+        },
+        ..text("")
+    },
+    text(","),
 ];
 
 const fn text(text: &'static str) -> Node<'static> {

@@ -91,6 +91,7 @@ impl<'s> Layout<'s> {
                         layout.skip();
                     }
                     if children.next == children.end {
+                        layout.push(DocId::TRAILING_COMMA);
                         layout.final_comments();
                     } else {
                         layout.insert(",");
