@@ -81,6 +81,13 @@ impl<'s> Layout<'s> {
             layout.token();
             layout.trailing_comments();
 
+            if layout
+                .token_at(layout.position)
+                .is_some_and(|token| token.starts_line)
+            {
+                layout.push(DocId::BREAK);
+            }
+
             layout.indent(|layout| {
                 layout.push(DocId::LINE);
 
