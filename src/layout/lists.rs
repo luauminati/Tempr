@@ -95,7 +95,8 @@ impl<'s> Layout<'s> {
                         layout.final_comments();
                     } else {
                         layout.insert(",");
-                        layout.separate(DocId::LINE);
+                        layout.blank_line();
+                        layout.push(DocId::LINE);
                     }
                 }
             });

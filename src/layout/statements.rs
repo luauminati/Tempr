@@ -4,8 +4,14 @@ use crate::layout::expressions::Hang;
 impl<'s> Layout<'s> {
     pub(super) fn root(&mut self, printer: &mut Printer<'s>) {
         let mut statements = self.children(0);
+        let mut is_first = true;
 
         while let Some(token) = self.token_at(self.position) {
+            if token.follows_blank_line && !is_first {
+                printer.blank_line();
+            }
+            is_first = false;
+
             let line = self.build(|layout| {
                 if token.is_comment() {
                     layout.own_line_comment();
@@ -26,6 +32,8 @@ impl<'s> Layout<'s> {
 
     fn block(&mut self, mut statements: Children) {
         self.indent(|layout| {
+            let mut is_first = true;
+
             loop {
                 layout.trailing_comments();
 
@@ -37,6 +45,10 @@ impl<'s> Layout<'s> {
                 if is_done && !token.is_comment() {
                     return;
                 }
+                if token.follows_blank_line && !is_first {
+                    layout.push(DocId::BLANK_LINE);
+                }
+                is_first = false;
 
                 if token.is_comment() {
                     layout.own_line_comment();

@@ -232,7 +232,19 @@ impl<'s> Layout<'s> {
             && token.is_comment()
             && self.has_own_line(self.position)
         {
+            self.blank_line();
             self.own_line_comment();
+        }
+    }
+
+    fn blank_line(&mut self) {
+        self.trailing_comments();
+
+        if self
+            .token_at(self.position)
+            .is_some_and(|token| token.follows_blank_line)
+        {
+            self.push(DocId::BLANK_LINE);
         }
     }
 

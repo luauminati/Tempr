@@ -9,6 +9,7 @@ pub struct Token<'a> {
     pub kind: TokenKind,
     pub start: usize,
     pub starts_line: bool,
+    pub follows_blank_line: bool,
 }
 
 impl Token<'_> {
@@ -81,7 +82,8 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
             let start = token.start as usize;
             let end = token.end as usize;
             let text = &source[start..end];
-            let gap = &source[previous_end..start];
+            let gap = &source.as_bytes()[previous_end..start];
+            let mut newlines = gap.iter().filter(|byte| **byte == b'\n');
             let is_first = previous_end == 0;
             previous_end = end;
 
@@ -92,7 +94,8 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
                 },
                 kind: token.kind,
                 start,
-                starts_line: gap.contains('\n') || is_first,
+                starts_line: newlines.next().is_some() || is_first,
+                follows_blank_line: newlines.next().is_some(),
             }
         })
         .collect()

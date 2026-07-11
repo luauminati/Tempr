@@ -13,9 +13,11 @@ impl DocId {
     pub const HARD_LINE: Self = Self(4);
     /// A newline, unless the line is still empty.
     pub const FRESH_LINE: Self = Self(5);
-    pub const BREAK: Self = Self(6);
-    pub const TRAILING_COMMA: Self = Self(7);
-    const COMMA: Self = Self(8);
+    /// An empty line if its group is broken. A newline must follow it.
+    pub const BLANK_LINE: Self = Self(6);
+    pub const BREAK: Self = Self(7);
+    pub const TRAILING_COMMA: Self = Self(8);
+    const COMMA: Self = Self(9);
 }
 
 #[derive(Clone, Copy)]
@@ -25,6 +27,7 @@ pub enum Kind<'a> {
     Line { flat: &'static str },
     HardLine,
     FreshLine,
+    BlankLine,
     Sequence { start: u32, end: u32 },
     Indent(DocId),
     Group(DocId),
@@ -39,13 +42,14 @@ pub struct Node<'a> {
     pub can_break: bool,
 }
 
-const SHARED_NODES: [Node<'static>; 9] = [
+const SHARED_NODES: [Node<'static>; 10] = [
     text(""),
     text(" "),
     line(Kind::Line { flat: " " }, 1),
     line(Kind::Line { flat: "" }, 0),
     line(Kind::HardLine, UNBOUNDED),
     line(Kind::FreshLine, UNBOUNDED),
+    line(Kind::BlankLine, 0),
     Node {
         flat: UNBOUNDED,
         ..text("")

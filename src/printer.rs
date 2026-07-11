@@ -40,6 +40,10 @@ impl<'a> Printer<'a> {
         self.output
     }
 
+    pub fn blank_line(&mut self) {
+        self.output.push('\n');
+    }
+
     pub fn print_line(&mut self, document: &Document<'a>, root: DocId) {
         self.pending.push(Frame {
             document: root,
@@ -73,6 +77,12 @@ impl<'a> Printer<'a> {
             Kind::FreshLine => {
                 if !self.is_line_empty || self.comment.is_some() {
                     self.newline(frame.level);
+                }
+            }
+            Kind::BlankLine => {
+                if !frame.is_flat {
+                    self.newline(frame.level);
+                    self.is_line_empty = false;
                 }
             }
             Kind::Sequence { start, end } => {
