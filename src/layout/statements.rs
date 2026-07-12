@@ -1,4 +1,6 @@
-use super::{Children, DocId, Layout, NodeKind, Printer, lists::ListEnd};
+use super::{
+    Children, DocId, Layout, NodeKind, Printer, Token, lists::ListEnd,
+};
 use crate::layout::expressions::Hang;
 
 impl<'s> Layout<'s> {
@@ -42,7 +44,7 @@ impl<'s> Layout<'s> {
                 };
                 let is_done = statements.next == statements.end;
 
-                if is_done && !token.is_comment() {
+                if is_done && layout.starts_next_branch() {
                     return;
                 }
                 if token.follows_blank_line && !is_first {
@@ -60,6 +62,34 @@ impl<'s> Layout<'s> {
                 }
             }
         });
+    }
+
+    fn starts_next_branch(&self) -> bool {
+        let tokens = &self.syntax.tokens[self.position..];
+        let Some(keyword) = tokens.iter().find(|token| !token.is_comment())
+        else {
+            return false;
+        };
+
+        if !tokens[0].is_comment() {
+            return true;
+        }
+
+        matches!(keyword.text, "else" | "elseif")
+            && keyword.starts_line
+            && tokens[0].starts_line
+            && self.source_column(&tokens[0]) <= self.source_column(keyword)
+    }
+
+    fn source_column(&self, token: &Token<'_>) -> usize {
+        let before = &self.syntax.source[..token.start];
+        before.len() - before.rfind('\n').map_or(0, |newline| newline + 1)
+    }
+
+    fn blank_line_before_comment(&mut self) {
+        if self.token_at(self.position).is_some_and(Token::is_comment) {
+            self.blank_line();
+        }
     }
 
     fn block_until_keyword(&mut self, block: usize) {
@@ -120,6 +150,7 @@ impl<'s> Layout<'s> {
 
         let body = self.child(&mut children);
         self.block(self.children(body));
+        self.blank_line_before_comment();
         self.push(DocId::HARD_LINE);
 
         match self.next_child(&mut children) {

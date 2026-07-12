@@ -36,6 +36,7 @@ fixture_tests! {
     operators: "operators",
     spacing: "spacing",
     strings: "strings",
+    comments: "comments",
     comments_in_containers: "container-comments",
     types: "types",
     luau_extensions: "extensions",
