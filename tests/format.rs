@@ -32,6 +32,7 @@ macro_rules! fixture_tests {
 fixture_tests! {
     statements: "layout",
     loops: "loops",
+    calls: "calls",
     closures: "closures",
     operators: "operators",
     spacing: "spacing",

@@ -60,7 +60,38 @@ impl<'s> Layout<'s> {
             return;
         }
 
-        self.bracketed(children, Self::expression);
+        let open = self.build(|layout| {
+            layout.token();
+            layout.trailing_comments();
+        });
+        let items = self.items(children, ListEnd::Bracket, Self::expression);
+        let comments = self.build(Self::final_comments);
+        let close = self.build(Self::token);
+
+        let content = self.join(&items, DocId::LINE);
+        let body = self.document.concat([DocId::SOFT_LINE, content, comments]);
+        let body = self.document.indent(body);
+        let stacked =
+            self.document.concat([open, body, DocId::SOFT_LINE, close]);
+        let stacked = self.document.group(stacked);
+
+        let is_commented = self.document.node(open).is_multiline()
+            || self.document.node(comments).is_multiline();
+        let inline = self.hug(&items).filter(|_| !is_commented);
+
+        let arguments = match inline {
+            Some(inline) => {
+                let document =
+                    self.document.concat([open, inline.document, close]);
+                self.document.choice(
+                    document,
+                    inline.prefix.saturating_add(1),
+                    stacked,
+                )
+            }
+            None => stacked,
+        };
+        self.push(arguments);
     }
 }
 

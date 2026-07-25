@@ -32,6 +32,7 @@ pub enum Kind<'a> {
     Indent(DocId),
     Group(DocId),
     IfBroken { broken: DocId, flat: DocId },
+    Choice { inline: DocId, stacked: DocId },
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +41,12 @@ pub struct Node<'a> {
     pub flat: u32,
     pub prefix: u32,
     pub can_break: bool,
+}
+
+impl Node<'_> {
+    pub fn is_multiline(&self) -> bool {
+        self.flat == UNBOUNDED
+    }
 }
 
 const SHARED_NODES: [Node<'static>; 10] = [
@@ -155,6 +162,20 @@ impl<'a> Document<'a> {
             kind: Kind::IfBroken { broken, flat },
             flat: self.node(flat).flat,
             ..self.node(broken)
+        })
+    }
+
+    pub fn choice(
+        &mut self,
+        inline: DocId,
+        inline_prefix: u32,
+        stacked: DocId,
+    ) -> DocId {
+        self.add(Node {
+            kind: Kind::Choice { inline, stacked },
+            flat: self.node(inline).flat,
+            prefix: inline_prefix,
+            can_break: true,
         })
     }
 

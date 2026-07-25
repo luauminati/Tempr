@@ -6,11 +6,8 @@ local options = {
     return value
   end, -- callable explanation
 }
-return choose(
-  options,
-  {
-    ["<="] = { 3, 3 },
-    [">="] = { 3, 3 }, -- comparisons
-    ["and"] = { 2, 2 }, -- conjunction
-  }
-)
+return choose(options, {
+  ["<="] = { 3, 3 },
+  [">="] = { 3, 3 }, -- comparisons
+  ["and"] = { 2, 2 }, -- conjunction
+})

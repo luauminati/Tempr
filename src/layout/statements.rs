@@ -177,9 +177,11 @@ impl<'s> Layout<'s> {
     fn header(&mut self, children: &mut Children) {
         self.leading_comments();
         let head = self.build(Self::token);
+        let mut can_break_inside = false;
         let condition = self.build(|layout| {
             layout.trailing_comments();
             let condition = layout.child(children);
+            can_break_inside = layout.breaks_inside(condition);
             layout.hung_expression(condition, Hang::Aligned);
             layout.trailing_comments();
         });
@@ -197,7 +199,12 @@ impl<'s> Layout<'s> {
         let stacked = self.document.concat([head, body, DocId::LINE, tail]);
         let stacked = self.document.group(stacked);
 
-        let header = self.document.if_broken(stacked, inline);
+        let header = if can_break_inside {
+            let prefix = self.document.node(inline).prefix;
+            self.document.choice(inline, prefix, stacked)
+        } else {
+            self.document.if_broken(stacked, inline)
+        };
         let header = self.document.group(header);
         self.push(header);
     }
@@ -254,14 +261,20 @@ impl<'s> Layout<'s> {
         }
 
         self.space();
-        let items = self.items(children, ListEnd::Open, Self::expression);
+        let items = self.items(children, ListEnd::Open, |layout, value| {
+            layout.hung_expression(value, Hang::Indented);
+        });
         let stacked = self.join(&items, DocId::LINE);
         let stacked = self.document.indent(stacked);
         let stacked = self.document.group(stacked);
 
-        let values = match *items {
-            [value] => value,
-            _ => stacked,
+        let values = match (&*items, self.hug(&items)) {
+            ([value], _) => value.document,
+            (_, Some(inline)) => {
+                self.document
+                    .choice(inline.document, inline.prefix, stacked)
+            }
+            (_, None) => stacked,
         };
         self.push(values);
     }
@@ -314,7 +327,19 @@ impl<'s> Layout<'s> {
         let stacked = self.document.indent(stacked);
         let stacked = self.document.group(stacked);
 
-        self.push(stacked);
+        let values = match self.hug(&items) {
+            Some(inline) => {
+                let document =
+                    self.document.concat([DocId::SPACE, inline.document]);
+                self.document.choice(
+                    document,
+                    inline.prefix.saturating_add(1),
+                    stacked,
+                )
+            }
+            None => stacked,
+        };
+        self.push(values);
     }
 
     fn function_statement(&mut self, mut children: Children) {

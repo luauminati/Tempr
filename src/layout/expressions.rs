@@ -154,7 +154,27 @@ impl<'s> Layout<'s> {
         let stacked = self.document.concat([first, rest]);
         let stacked = self.document.group(stacked);
 
-        self.push(stacked);
+        if !self.breaks_inside(index) {
+            self.push(stacked);
+            return;
+        }
+
+        let inline = self.build(|layout| {
+            layout.push(first);
+            for operand in &operands[1..] {
+                layout.push(DocId::SPACE);
+                layout.push(*operand);
+            }
+        });
+
+        let prefix = if self.is_container(self.last_operand(index)) {
+            self.document.node(inline).prefix
+        } else {
+            let rest = self.document.node(rest).flat;
+            self.document.node(first).prefix.max(rest)
+        };
+        let choice = self.document.choice(inline, prefix, stacked);
+        self.push(choice);
     }
 
     fn operands(
@@ -187,6 +207,12 @@ impl<'s> Layout<'s> {
         let right = self.child(&mut children);
         self.operands(left, precedence, false, operands);
         self.operands(right, precedence, is_last, operands);
+    }
+
+    pub(super) fn last_operand(&self, index: usize) -> usize {
+        let mut children = self.children(index);
+        self.child(&mut children);
+        self.child(&mut children)
     }
 
     /// Lays out an if expression that is too long with a line per branch:

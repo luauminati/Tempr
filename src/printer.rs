@@ -106,6 +106,18 @@ impl<'a> Printer<'a> {
                 document: if frame.is_flat { flat } else { broken },
                 ..frame
             }),
+            Kind::Choice { inline, stacked } => {
+                let is_flat = frame.is_flat || self.fits(node.flat, frame);
+                let is_inline = is_flat
+                    || self.column.saturating_add(node.prefix)
+                        <= self.options.column_width;
+
+                self.pending.push(Frame {
+                    document: if is_inline { inline } else { stacked },
+                    is_flat,
+                    ..frame
+                });
+            }
         }
     }
 
