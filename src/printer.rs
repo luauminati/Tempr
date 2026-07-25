@@ -118,7 +118,53 @@ impl<'a> Printer<'a> {
                     ..frame
                 });
             }
+            Kind::Hanging {
+                value,
+                prefers_own_line,
+            } => {
+                let value_node = document.node(value);
+                self.hang(value, value_node, prefers_own_line, frame);
+            }
         }
+    }
+
+    fn hang(
+        &mut self,
+        document: DocId,
+        value: Node<'_>,
+        prefers_own_line: bool,
+        frame: Frame,
+    ) {
+        let own_level = frame.level + 1;
+        let own_line_width = self
+            .indent_width(own_level)
+            .saturating_add(value.flat)
+            .saturating_add(frame.following);
+        let same_line_width = self
+            .column
+            .saturating_add(1)
+            .saturating_add(value.narrow_prefix);
+
+        let moves = !frame.is_flat
+            && !self.fits(value.flat.saturating_add(1), frame)
+            && (prefers_own_line
+                && own_line_width <= self.options.column_width
+                || same_line_width > self.options.column_width);
+
+        let level = if moves {
+            self.newline(own_level);
+            own_level
+        } else {
+            self.output.push(' ');
+            self.column += 1;
+            frame.level
+        };
+
+        self.pending.push(Frame {
+            document,
+            level,
+            ..frame
+        });
     }
 
     fn fits(&self, flat: u32, frame: Frame) -> bool {

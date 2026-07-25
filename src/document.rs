@@ -24,15 +24,30 @@ impl DocId {
 pub enum Kind<'a> {
     Text(&'a str),
     Comment(&'a str),
-    Line { flat: &'static str },
+    Line {
+        flat: &'static str,
+    },
     HardLine,
     FreshLine,
     BlankLine,
-    Sequence { start: u32, end: u32 },
+    Sequence {
+        start: u32,
+        end: u32,
+    },
     Indent(DocId),
     Group(DocId),
-    IfBroken { broken: DocId, flat: DocId },
-    Choice { inline: DocId, stacked: DocId },
+    IfBroken {
+        broken: DocId,
+        flat: DocId,
+    },
+    Choice {
+        inline: DocId,
+        stacked: DocId,
+    },
+    Hanging {
+        value: DocId,
+        prefers_own_line: bool,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +55,7 @@ pub struct Node<'a> {
     pub kind: Kind<'a>,
     pub flat: u32,
     pub prefix: u32,
+    pub narrow_prefix: u32,
     pub can_break: bool,
 }
 
@@ -78,6 +94,7 @@ const fn text(text: &'static str) -> Node<'static> {
         kind: Kind::Text(text),
         flat: width,
         prefix: width,
+        narrow_prefix: width,
         can_break: false,
     }
 }
@@ -87,6 +104,7 @@ const fn line(kind: Kind<'static>, flat: u32) -> Node<'static> {
         kind,
         flat,
         prefix: 0,
+        narrow_prefix: 0,
         can_break: true,
     }
 }
@@ -132,6 +150,7 @@ impl<'a> Document<'a> {
             kind: Kind::Text(text),
             flat: if newline.is_some() { UNBOUNDED } else { prefix },
             prefix,
+            narrow_prefix: prefix,
             can_break: newline.is_some(),
         })
     }
@@ -175,6 +194,20 @@ impl<'a> Document<'a> {
             kind: Kind::Choice { inline, stacked },
             flat: self.node(inline).flat,
             prefix: inline_prefix,
+            narrow_prefix: self.node(stacked).narrow_prefix.min(inline_prefix),
+            can_break: true,
+        })
+    }
+
+    pub fn hanging(&mut self, value: DocId, prefers_own_line: bool) -> DocId {
+        self.add(Node {
+            kind: Kind::Hanging {
+                value,
+                prefers_own_line,
+            },
+            flat: self.node(value).flat.saturating_add(1),
+            prefix: 0,
+            narrow_prefix: 0,
             can_break: true,
         })
     }
@@ -208,6 +241,8 @@ impl<'a> Document<'a> {
 
             if !sequence.can_break {
                 sequence.prefix = sequence.prefix.saturating_add(node.prefix);
+                sequence.narrow_prefix =
+                    sequence.narrow_prefix.saturating_add(node.narrow_prefix);
                 sequence.can_break = node.can_break;
             }
             self.children.push(item);

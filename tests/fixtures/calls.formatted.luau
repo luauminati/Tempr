@@ -27,6 +27,8 @@ local sum = someModule.someFunction(
   four,
   five
 )
+local moved =
+  someModule.someFunction(argumentNumberOne, argumentNumberTwo, argument)
 load([[return 1]])
 configure({ retries = 3 })
 foo( -- why

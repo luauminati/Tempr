@@ -315,8 +315,10 @@ impl<'s> Layout<'s> {
         let is_single = self.node(first).end as usize == children.end;
 
         if is_single {
-            self.space();
-            self.expression(first);
+            let value = self.build(|layout| layout.expression(first));
+            let value =
+                self.document.hanging(value, self.prefers_own_line(first));
+            self.push(value);
             return;
         }
 
@@ -340,6 +342,16 @@ impl<'s> Layout<'s> {
             None => stacked,
         };
         self.push(values);
+    }
+
+    fn prefers_own_line(&self, value: usize) -> bool {
+        !matches!(
+            self.kind(value),
+            NodeKind::Table
+                | NodeKind::Function
+                | NodeKind::Binary
+                | NodeKind::Conditional
+        )
     }
 
     fn function_statement(&mut self, mut children: Children) {

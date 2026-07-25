@@ -7,6 +7,7 @@ create("Frame",{Size=UDim2.new(1,0,1,0),Position=UDim2.new(0,0,0,0),Name="Frame"
 emit(build("adrp",{register,symbol},{defines={register},uses={register,anotherRegister}}))
 assert((function() return 5 end)()==5)
 local sum=someModule.someFunction(argumentNumberOne,argumentNumberTwo,argumentThree,four,five)
+local moved=someModule.someFunction(argumentNumberOne,argumentNumberTwo,argument)
 load[[return 1]]
 configure{retries=3}
 foo( -- why
