@@ -1,6 +1,24 @@
 use super::{Children, DocId, Layout, NodeKind, lists::ListEnd};
 
+const MIN_LINKS: usize = 2;
+
+const SHORT_NAME_LENGTH: usize = 4;
+
+struct Suffix {
+    document: DocId,
+    is_link: bool,
+    is_call: bool,
+}
+
 impl<'s> Layout<'s> {
+    /// Lays out an expression and everything that applies to it. A chain of
+    /// calls that is too long gets a line per call:
+    ///
+    /// ```lua
+    /// object
+    ///   :first()
+    ///   :second()
+    /// ```
     pub(super) fn chain(&mut self, index: usize) {
         let mut nodes = Vec::new();
         let mut head = index;
@@ -10,10 +28,62 @@ impl<'s> Layout<'s> {
             head += 1;
         }
 
-        self.expression(head);
-        for node in nodes.into_iter().rev() {
-            self.suffix(node);
+        let is_inlinable = self.is_short_name(head);
+        let head = self.build(|layout| layout.expression(head));
+        let suffixes = self.suffixes(&nodes);
+
+        let inline = self.build(|layout| {
+            layout.push(head);
+            for suffix in &suffixes {
+                layout.push(suffix.document);
+            }
+        });
+
+        let links = suffixes.iter().filter(|suffix| suffix.is_link).count();
+        let names = nodes
+            .iter()
+            .filter(|node| is_name(self.kind(**node)))
+            .count();
+        let is_short = links < MIN_LINKS || is_inlinable && names == MIN_LINKS;
+
+        if is_short {
+            self.push(inline);
+            return;
         }
+
+        let stacked = self.stacked_chain(head, &suffixes, is_inlinable);
+        let prefix = self.chain_prefix(head, &suffixes, nodes[0]);
+        let chain = self.document.choice(inline, prefix, stacked);
+        self.push(chain);
+    }
+
+    fn is_short_name(&self, head: usize) -> bool {
+        self.kind(head) == NodeKind::Atom
+            && (self.peek().len() <= SHORT_NAME_LENGTH
+                || self
+                    .peek()
+                    .starts_with(|first: char| first.is_ascii_uppercase()))
+    }
+
+    fn suffixes(&mut self, nodes: &[usize]) -> Vec<Suffix> {
+        (0..nodes.len())
+            .rev()
+            .map(|position| {
+                let kind = self.kind(nodes[position]);
+                let is_called = position > 0
+                    && matches!(
+                        self.kind(nodes[position - 1]),
+                        NodeKind::Call | NodeKind::Instantiate
+                    );
+
+                Suffix {
+                    document: self
+                        .build(|layout| layout.suffix(nodes[position])),
+                    is_link: is_name(kind) && is_called,
+                    is_call: kind == NodeKind::Call,
+                }
+            })
+            .collect()
     }
 
     fn suffix(&mut self, index: usize) {
@@ -44,6 +114,56 @@ impl<'s> Layout<'s> {
         self.push(items);
         self.token();
         self.token();
+    }
+
+    fn stacked_chain(
+        &mut self,
+        head: DocId,
+        suffixes: &[Suffix],
+        keeps_first_link: bool,
+    ) -> DocId {
+        let first_link = suffixes.iter().position(|suffix| suffix.is_link);
+
+        self.build(|layout| {
+            layout.push(head);
+            layout.indent(|layout| {
+                for (position, suffix) in suffixes.iter().enumerate() {
+                    let is_kept = keeps_first_link
+                        && position == 0
+                        && first_link == Some(position);
+
+                    if suffix.is_link && !is_kept {
+                        layout.push(DocId::HARD_LINE);
+                    }
+                    layout.push(suffix.document);
+                }
+            });
+        })
+    }
+
+    fn chain_prefix(
+        &self,
+        head: DocId,
+        suffixes: &[Suffix],
+        last: usize,
+    ) -> u32 {
+        let width = |document| self.document.node(document).flat;
+        let count = suffixes.len();
+        let breaks_inside =
+            suffixes[count - 1].is_call && self.breaks_inside(last);
+
+        let end = if breaks_inside { count - 1 } else { count };
+        let before = suffixes[..end]
+            .iter()
+            .map(|suffix| width(suffix.document))
+            .fold(width(head), u32::saturating_add);
+
+        if breaks_inside {
+            let arguments = self.document.node(suffixes[end].document);
+            before.saturating_add(arguments.prefix)
+        } else {
+            before
+        }
     }
 
     fn arguments(&mut self, children: Children) {
@@ -96,12 +216,13 @@ impl<'s> Layout<'s> {
 }
 
 fn is_suffix(kind: NodeKind) -> bool {
-    matches!(
-        kind,
-        NodeKind::Field
-            | NodeKind::Method
-            | NodeKind::Index
-            | NodeKind::Call
-            | NodeKind::Instantiate
-    )
+    is_name(kind)
+        || matches!(
+            kind,
+            NodeKind::Index | NodeKind::Call | NodeKind::Instantiate
+        )
+}
+
+fn is_name(kind: NodeKind) -> bool {
+    matches!(kind, NodeKind::Field | NodeKind::Method)
 }

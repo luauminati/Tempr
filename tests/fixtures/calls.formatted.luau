@@ -20,6 +20,14 @@ emit(build("adrp", { register, symbol }, {
 assert((function()
   return 5
 end)() == 5)
+local promise = Promise.new(resolve)
+  :andThen(function(value)
+    return value
+  end)
+  :catch(function(err)
+    warn(err)
+  end)
+  :finally(cleanup)
 local sum = someModule.someFunction(
   argumentNumberOne,
   argumentNumberTwo,
