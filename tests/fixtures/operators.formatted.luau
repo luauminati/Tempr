@@ -17,11 +17,9 @@ local options = options or {
 local allowed = firstCondition == otherValue + 1 and secondCondition ~= nil
   or thirdCondition and fourthCondition
 if
-  (
-    firstCondition == otherValue + 1
-    and secondCondition ~= nil
-    and (thirdCondition or fourthCondition)
-  )
+  firstCondition == otherValue + 1
+  and secondCondition ~= nil
+  and (thirdCondition or fourthCondition)
 then
   print(1)
 end

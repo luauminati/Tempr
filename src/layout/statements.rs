@@ -346,7 +346,7 @@ impl<'s> Layout<'s> {
 
     fn prefers_own_line(&self, value: usize) -> bool {
         !matches!(
-            self.kind(value),
+            self.kind(self.unwrapped(value)),
             NodeKind::Table
                 | NodeKind::Function
                 | NodeKind::Binary

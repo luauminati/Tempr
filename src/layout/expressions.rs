@@ -16,6 +16,12 @@ impl<'s> Layout<'s> {
 
         match self.kind(index) {
             NodeKind::Group => self.enclosed(index + 1),
+            NodeKind::RedundantGroup => {
+                self.skip();
+                let content = self.child(&mut children);
+                self.hung_expression(content, hang);
+                self.skip();
+            }
             NodeKind::Field
             | NodeKind::Method
             | NodeKind::Index
@@ -47,7 +53,7 @@ impl<'s> Layout<'s> {
 
     fn enclosed(&mut self, content: usize) {
         let is_compound = matches!(
-            self.kind(content),
+            self.kind(self.unwrapped(content)),
             NodeKind::Binary | NodeKind::Conditional
         );
 
@@ -95,7 +101,8 @@ impl<'s> Layout<'s> {
         let is_bracket_string = self.syntax.tokens[self.position..]
             .iter()
             .filter(|token| !token.is_comment())
-            .nth(1)
+            .skip(1)
+            .find(|token| token.text != "(")
             .is_some_and(|token| token.text.starts_with('['));
 
         if !is_bracket_string {

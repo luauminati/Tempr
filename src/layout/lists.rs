@@ -60,6 +60,8 @@ impl<'s> Layout<'s> {
     }
 
     pub(super) fn is_container(&self, index: usize) -> bool {
+        let index = self.unwrapped(index);
+
         match self.kind(index) {
             NodeKind::Function => true,
             NodeKind::Table => {
@@ -70,6 +72,8 @@ impl<'s> Layout<'s> {
     }
 
     pub(super) fn breaks_inside(&self, index: usize) -> bool {
+        let index = self.unwrapped(index);
+
         match self.kind(index) {
             NodeKind::Call => self.call_breaks_inside(index),
             NodeKind::Binary => {

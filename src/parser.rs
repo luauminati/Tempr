@@ -44,6 +44,7 @@ pub enum NodeKind {
     TypeFunction,
     Atom,
     Group,
+    RedundantGroup,
     Field,
     Method,
     Index,

@@ -52,6 +52,7 @@ enum class NodeKind : uint32_t
 
     Atom,
     Group,
+    RedundantGroup,
     Field,
     Method,
     Index,
@@ -175,7 +176,7 @@ public:
             NodeKind::If,
             [&]
             {
-                node->condition->visit(this);
+                condition(node->condition);
                 node->thenbody->visit(this);
 
                 if (node->elsebody)
@@ -191,7 +192,7 @@ public:
             NodeKind::While,
             [&]
             {
-                node->condition->visit(this);
+                condition(node->condition);
                 node->body->visit(this);
             }
         );
@@ -205,7 +206,7 @@ public:
             [&]
             {
                 node->body->visit(this);
-                node->condition->visit(this);
+                condition(node->condition);
             }
         );
         return false;
@@ -367,13 +368,13 @@ public:
 
     bool visit(AstExprGroup* node) override
     {
-        add(NodeKind::Group, node->expr);
+        add(isSelfContained(node->expr) ? NodeKind::RedundantGroup : NodeKind::Group, node->expr);
         return false;
     }
 
     bool visit(AstExprIndexName* node) override
     {
-        add(node->op == ':' ? NodeKind::Method : NodeKind::Field, [&] { node->expr->visit(this); });
+        add(node->op == ':' ? NodeKind::Method : NodeKind::Field, [&] { operand(node->expr); });
         return false;
     }
 
@@ -383,7 +384,7 @@ public:
             NodeKind::Index,
             [&]
             {
-                node->expr->visit(this);
+                operand(node->expr);
                 node->index->visit(this);
             }
         );
@@ -400,7 +401,7 @@ public:
                 if (node->typeArguments.size > 0)
                     instantiate(node->func, node->typeArguments);
                 else
-                    node->func->visit(this);
+                    operand(node->func);
 
                 expressions(node->args);
             }
@@ -492,7 +493,7 @@ public:
             NodeKind::Cast,
             [&]
             {
-                node->expr->visit(this);
+                operand(node->expr);
                 node->annotation->visit(this);
             }
         );
@@ -505,7 +506,7 @@ public:
             NodeKind::Conditional,
             [&]
             {
-                node->condition->visit(this);
+                condition(node->condition);
                 node->trueExpr->visit(this);
                 node->falseExpr->visit(this);
             }
@@ -641,14 +642,16 @@ private:
     void add(NodeKind kind, const Children& children, int32_t value = 0)
     {
         size_t index = nodes.size();
-        nodes.push_back({kind, 0, depth++, value});
+        bool isCounted = kind != NodeKind::RedundantGroup;
+        nodes.push_back({kind, 0, depth, value});
+        depth += isCounted;
 
         if constexpr (std::is_invocable_v<Children>)
             children();
         else
             children->visit(this);
 
-        --depth;
+        depth -= isCounted;
         nodes[index].end = uint32_t(nodes.size());
     }
 
@@ -689,13 +692,29 @@ private:
             expression->visit(this);
     }
 
+    void operand(AstExpr* expression)
+    {
+        if (AstExprGroup* group = expression->as<AstExprGroup>())
+            add(NodeKind::Group, group->expr);
+        else
+            expression->visit(this);
+    }
+
+    void condition(AstExpr* expression)
+    {
+        if (AstExprGroup* group = expression->as<AstExprGroup>())
+            add(NodeKind::RedundantGroup, [&] { condition(group->expr); });
+        else
+            expression->visit(this);
+    }
+
     void instantiate(AstExpr* expression, const AstArray<AstTypeOrPack>& arguments)
     {
         add(
             NodeKind::Instantiate,
             [&]
             {
-                expression->visit(this);
+                operand(expression);
                 typeArguments(arguments);
             }
         );
@@ -736,6 +755,15 @@ private:
                 indexer->resultType->visit(this);
             }
         );
+    }
+
+    static bool isSelfContained(AstExpr* expression)
+    {
+        return expression->is<AstExprGroup>() || expression->is<AstExprConstantNil>() || expression->is<AstExprConstantBool>() ||
+               expression->is<AstExprConstantNumber>() || expression->is<AstExprConstantInteger>() || expression->is<AstExprConstantString>() ||
+               expression->is<AstExprInterpString>() || expression->is<AstExprLocal>() || expression->is<AstExprGlobal>() ||
+               expression->is<AstExprIndexName>() || expression->is<AstExprIndexExpr>() || expression->is<AstExprFunction>() ||
+               expression->is<AstExprTable>();
     }
 
     static int32_t precedence(AstExprBinary::Op op)

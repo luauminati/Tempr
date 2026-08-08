@@ -49,6 +49,13 @@ impl<'s> Layout<'s> {
         self.node(index).kind
     }
 
+    fn unwrapped(&self, mut index: usize) -> usize {
+        while self.kind(index) == NodeKind::RedundantGroup {
+            index += 1;
+        }
+        index
+    }
+
     fn children(&self, index: usize) -> Children {
         Children {
             next: index + 1,
