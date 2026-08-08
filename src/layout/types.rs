@@ -1,5 +1,13 @@
 use super::{Children, DocId, Layout, NodeKind};
 
+const NEVER_INLINE: u32 = u32::MAX;
+
+struct Member {
+    comments: DocId,
+    document: DocId,
+    has_comment: bool,
+}
+
 impl<'s> Layout<'s> {
     pub(super) fn type_annotation(&mut self, index: usize) {
         let mut children = self.children(index);
@@ -19,7 +27,7 @@ impl<'s> Layout<'s> {
                 self.token();
             }
             NodeKind::Union | NodeKind::Intersection => {
-                self.type_members(children);
+                self.type_members(index);
             }
             NodeKind::TypeGroup => {
                 self.token();
@@ -181,24 +189,167 @@ impl<'s> Layout<'s> {
         }
     }
 
-    fn type_members(&mut self, mut children: Children) {
-        if matches!(self.peek(), "|" | "&") {
-            self.skip();
+    /// Lays out the type after an equals sign. The members of a union or
+    /// intersection that is too long get a line each:
+    ///
+    /// ```lua
+    /// type Shape =
+    ///   | Circle
+    ///   | Square
+    /// ```
+    pub(super) fn type_definition(&mut self, index: usize) {
+        let operator = self.type_operator(index);
+        let is_long = operator.is_some() && self.has_several_members(index);
+
+        let (Some(operator), true) = (operator, is_long) else {
+            self.space();
+            self.type_annotation(index);
+            return;
+        };
+
+        let members = self.members(index);
+        let stacked = self.stacked_members(&members, operator);
+        let inline = self.inline_members(&members, operator);
+        let inline = self.document.concat([DocId::SPACE, inline]);
+        self.choose_members(&members, inline, stacked);
+    }
+
+    /// Lays out a union or intersection within a line:
+    ///
+    /// ```lua
+    /// local shape: Circle
+    ///   | Square
+    /// ```
+    fn type_members(&mut self, index: usize) {
+        let operator = self.type_operator(index).unwrap_or_default();
+        let members = self.members(index);
+        let (first, rest) = members
+            .split_first()
+            .expect("the shim emits at least one member");
+
+        let rest = self.stacked_members(rest, operator);
+        let stacked =
+            self.document.concat([first.comments, first.document, rest]);
+        let inline = self.inline_members(&members, operator);
+        self.choose_members(&members, inline, stacked);
+    }
+
+    fn type_operator(&self, index: usize) -> Option<&'static str> {
+        match self.kind(index) {
+            NodeKind::Union => Some("|"),
+            NodeKind::Intersection => Some("&"),
+            _ => None,
+        }
+    }
+
+    fn has_several_members(&self, index: usize) -> bool {
+        let mut children = self.children(index);
+        self.next_child(&mut children);
+
+        while let Some(child) = self.next_child(&mut children) {
+            if self.kind(child) != NodeKind::Optional {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn members(&mut self, index: usize) -> Vec<Member> {
+        let mut children = self.children(index);
+        let mut members = Vec::new();
+
+        while let Some(child) = self.next_child(&mut children) {
+            let comments = self.build(|layout| {
+                if matches!(layout.peek(), "|" | "&") {
+                    layout.skip();
+                }
+                layout.leading_comments();
+            });
+            let mut has_comment = self.document.node(comments).is_multiline();
+
+            let document = self.build(|layout| {
+                layout.type_annotation(child);
+
+                while layout.next_kind(children) == Some(NodeKind::Optional) {
+                    layout.next_child(&mut children);
+                    layout.token();
+                }
+
+                let end = layout.position;
+                layout.trailing_comments();
+                has_comment |= layout.position > end;
+            });
+            members.push(Member {
+                comments,
+                document,
+                has_comment,
+            });
         }
 
-        self.group(|layout| {
-            let first = layout.child(&mut children);
-            layout.type_annotation(first);
+        members
+    }
 
+    fn stacked_members(
+        &mut self,
+        members: &[Member],
+        operator: &'static str,
+    ) -> DocId {
+        self.build(|layout| {
             layout.indent(|layout| {
-                while let Some(member) = layout.next_child(&mut children) {
-                    if layout.kind(member) != NodeKind::Optional {
-                        layout.separate(DocId::LINE);
-                        layout.word();
-                    }
-                    layout.type_annotation(member);
+                for member in members {
+                    layout.push(DocId::HARD_LINE);
+                    layout.push(member.comments);
+                    layout.insert(operator);
+                    layout.push(DocId::SPACE);
+                    layout.push(member.document);
                 }
             });
-        });
+        })
+    }
+
+    fn inline_members(
+        &mut self,
+        members: &[Member],
+        operator: &'static str,
+    ) -> DocId {
+        self.build(|layout| {
+            for (position, member) in members.iter().enumerate() {
+                if position > 0 {
+                    layout.push(DocId::SPACE);
+                    layout.insert(operator);
+                    layout.push(DocId::SPACE);
+                }
+                layout.push(member.comments);
+                layout.push(member.document);
+            }
+        })
+    }
+
+    fn choose_members(
+        &mut self,
+        members: &[Member],
+        inline: DocId,
+        stacked: DocId,
+    ) {
+        let (last, before) = members
+            .split_last()
+            .expect("the shim emits at least one member");
+        let can_break_last = before
+            .iter()
+            .all(|member| !self.document.node(member.document).can_break);
+        let has_comment = members.iter().any(|member| member.has_comment);
+        let inline_node = self.document.node(inline);
+
+        let prefix = if has_comment {
+            NEVER_INLINE
+        } else if can_break_last && self.document.node(last.document).can_break
+        {
+            inline_node.prefix
+        } else {
+            inline_node.flat
+        };
+
+        let members = self.document.choice(inline, prefix, stacked);
+        self.push(members);
     }
 }

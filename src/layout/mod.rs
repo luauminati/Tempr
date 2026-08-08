@@ -66,6 +66,10 @@ impl<'s> Layout<'s> {
         Some(child)
     }
 
+    fn next_kind(&self, children: Children) -> Option<NodeKind> {
+        (children.next != children.end).then(|| self.kind(children.next))
+    }
+
     fn child(&self, children: &mut Children) -> usize {
         self.next_child(children)
             .expect("the shim emits every operand")

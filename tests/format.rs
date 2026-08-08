@@ -40,6 +40,7 @@ fixture_tests! {
     comments: "comments",
     comments_in_containers: "container-comments",
     types: "types",
+    long_types: "long-types",
     luau_extensions: "extensions",
 }
 

@@ -459,7 +459,6 @@ impl<'s> Layout<'s> {
         self.trailing_comments();
 
         let definition = self.child(&mut children);
-        self.space();
-        self.type_annotation(definition);
+        self.type_definition(definition);
     }
 }
