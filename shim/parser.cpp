@@ -469,7 +469,16 @@ public:
 
     bool visit(AstExprUnary* node) override
     {
-        add(NodeKind::Unary, node->expr);
+        add(
+            NodeKind::Unary,
+            [&]
+            {
+                if (node->op == AstExprUnary::Op::Minus && isGroupedUnary(node->expr, AstExprUnary::Op::Minus))
+                    operand(node->expr);
+                else
+                    node->expr->visit(this);
+            }
+        );
         return false;
     }
 
@@ -479,8 +488,8 @@ public:
             NodeKind::Binary,
             [&]
             {
-                node->left->visit(this);
-                node->right->visit(this);
+                binaryOperand(node->left, node->op);
+                binaryOperand(node->right, node->op);
             },
             precedence(node->op)
         );
@@ -700,6 +709,20 @@ private:
             expression->visit(this);
     }
 
+    // Parentheses around a unary operator matter next to a power, and around
+    // a negative number they are easier to read in arithmetic: a - (-1).
+    void binaryOperand(AstExpr* expression, AstExprBinary::Op op)
+    {
+        bool isPower = op == AstExprBinary::Op::Pow;
+        bool isArithmetic = op < AstExprBinary::Op::CompareNe;
+
+        if ((isArithmetic && isGroupedUnary(expression, AstExprUnary::Op::Minus)) ||
+            (isPower && (isGroupedUnary(expression, AstExprUnary::Op::Not) || isGroupedUnary(expression, AstExprUnary::Op::Len))))
+            operand(expression);
+        else
+            expression->visit(this);
+    }
+
     void condition(AstExpr* expression)
     {
         if (AstExprGroup* group = expression->as<AstExprGroup>())
@@ -757,13 +780,25 @@ private:
         );
     }
 
+    static bool isGroupedUnary(AstExpr* expression, AstExprUnary::Op op)
+    {
+        if (!expression->is<AstExprGroup>())
+            return false;
+
+        while (AstExprGroup* group = expression->as<AstExprGroup>())
+            expression = group->expr;
+
+        AstExprUnary* unary = expression->as<AstExprUnary>();
+        return unary && unary->op == op;
+    }
+
     static bool isSelfContained(AstExpr* expression)
     {
         return expression->is<AstExprGroup>() || expression->is<AstExprConstantNil>() || expression->is<AstExprConstantBool>() ||
                expression->is<AstExprConstantNumber>() || expression->is<AstExprConstantInteger>() || expression->is<AstExprConstantString>() ||
                expression->is<AstExprInterpString>() || expression->is<AstExprLocal>() || expression->is<AstExprGlobal>() ||
                expression->is<AstExprIndexName>() || expression->is<AstExprIndexExpr>() || expression->is<AstExprFunction>() ||
-               expression->is<AstExprTable>();
+               expression->is<AstExprTable>() || expression->is<AstExprUnary>();
     }
 
     static int32_t precedence(AstExprBinary::Op op)

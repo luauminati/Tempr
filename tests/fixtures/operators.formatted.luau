@@ -27,3 +27,13 @@ local choice = if condition
   then someValueThatIsLong(1)
   elseif other then anotherLongValue(2)
   else theFinalValue(3, 4)
+print(
+  (-2) ^ 2,
+  (#t) ^ 2,
+  2 ^ (-x),
+  -(-x),
+  not not x,
+  a - (-1),
+  a >= -5,
+  (-x) :: number
+)
