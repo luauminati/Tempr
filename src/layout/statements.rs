@@ -75,7 +75,7 @@ impl<'s> Layout<'s> {
             return true;
         }
 
-        matches!(keyword.text, "else" | "elseif")
+        matches!(&*keyword.text, "else" | "elseif")
             && keyword.starts_line
             && tokens[0].starts_line
             && self.source_column(&tokens[0]) <= self.source_column(keyword)

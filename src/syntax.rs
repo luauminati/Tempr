@@ -1,11 +1,14 @@
 use crate::{
-    Error,
+    Error, literals,
     parser::{Node, NodeKind, Parsed, RawToken, TokenKind},
 };
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::{
+    borrow::Cow,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 pub struct Token<'a> {
-    pub text: &'a str,
+    pub text: Cow<'a, str>,
     pub kind: TokenKind,
     pub start: usize,
     pub starts_line: bool,
@@ -19,7 +22,7 @@ impl Token<'_> {
 
     fn is_significant(&self) -> bool {
         !self.is_comment()
-            && !matches!(self.text, "(" | ")" | "," | ";" | "|" | "&")
+            && !matches!(&*self.text, "(" | ")" | "," | ";" | "|" | "&")
     }
 }
 
@@ -61,7 +64,7 @@ impl<'a> Syntax<'a> {
         self.tokens
             .iter()
             .filter(|token| token.is_significant())
-            .map(|token| token.text)
+            .map(|token| &*token.text)
     }
 
     fn comments_hash(&self) -> u64 {
@@ -92,8 +95,9 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
 
             Token {
                 text: match token.kind {
-                    TokenKind::LineComment => text.trim_end(),
-                    _ => text,
+                    TokenKind::Code => literals::normalize(text),
+                    TokenKind::LineComment => Cow::Borrowed(text.trim_end()),
+                    TokenKind::BlockComment => Cow::Borrowed(text),
                 },
                 kind: token.kind,
                 start,

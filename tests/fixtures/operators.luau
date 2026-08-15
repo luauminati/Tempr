@@ -4,3 +4,4 @@ local allowed=firstCondition==otherValue+1 and secondCondition~=nil or thirdCond
 if (firstCondition==otherValue+1 and secondCondition~=nil and (thirdCondition or fourthCondition)) then print(1) end
 local choice=if condition then someValueThatIsLong(1) elseif other then anotherLongValue(2) else theFinalValue(3,4)
 print((-2)^2,(#t)^2,2^(-x),-(-x),not (not x),a-(-1),a>=(-5),(-x)::number)
+local quotes={'plain','say "hi"',"it's",'it\'s "both"',[ [[x]] ]=1}

@@ -135,14 +135,14 @@ impl<'s> Layout<'s> {
             .iter()
             .filter(|token| !token.is_comment())
             .nth(count)
-            .map_or("", |token| token.text)
+            .map_or("", |token| &token.text)
     }
 
     fn token(&mut self) {
         self.leading_comments();
 
         if let Some(token) = self.token_at(self.position) {
-            let text = self.document.text(token.text);
+            let text = self.document.text(&token.text);
             self.push(text);
             self.position += 1;
         }
@@ -172,7 +172,7 @@ impl<'s> Layout<'s> {
             && !token.starts_line
             && self.ends_line(self.position)
         {
-            let comment = self.document.comment(token.text);
+            let comment = self.document.comment(&token.text);
             self.push(comment);
             self.position += 1;
         }
@@ -213,14 +213,14 @@ impl<'s> Layout<'s> {
             self.push(DocId::BREAK);
         }
 
-        let comment = self.document.text(comment.text);
+        let comment = self.document.text(&comment.text);
         self.push(comment);
         self.position += 1;
     }
 
     fn inline_comment(&mut self) {
         let comment = &self.syntax.tokens[self.position];
-        let comment = self.document.text(comment.text);
+        let comment = self.document.text(&comment.text);
         let is_before_operand = !matches!(
             self.peek(),
             ")" | "]" | "}" | "," | ";" | "." | ":" | "(" | "?"

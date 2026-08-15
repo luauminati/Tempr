@@ -37,3 +37,4 @@ print(
   a >= -5,
   (-x) :: number
 )
+local quotes = { "plain", 'say "hi"', "it's", 'it\'s "both"', [ [[x]] ] = 1 }

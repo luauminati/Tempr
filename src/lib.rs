@@ -1,6 +1,7 @@
 mod document;
 mod error;
 mod layout;
+mod literals;
 mod parser;
 mod printer;
 mod syntax;
