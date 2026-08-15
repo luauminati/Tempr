@@ -5,6 +5,7 @@ pub fn normalize(token: &str) -> Cow<'_, str> {
         [b'"' | b'\'', content @ .., _] => {
             normalize_quotes(token, count_quotes(content))
         }
+        [b'.', b'0'..=b'9', ..] => Cow::Owned(format!("0{token}")),
         _ => Cow::Borrowed(token),
     }
 }
@@ -89,7 +90,9 @@ mod tests {
 
     #[test]
     fn only_literals_change() {
-        for token in ["...", "1.5", "[['\"]]", "`'`", "name"] {
+        assert_eq!(normalize(".5"), "0.5");
+
+        for token in ["...", "..", ".", "1.5", "[['\"]]", "`'`", "name"] {
             assert_eq!(normalize(token), token);
         }
     }
