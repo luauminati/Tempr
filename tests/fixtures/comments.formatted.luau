@@ -16,5 +16,7 @@ do
   local e = 1 -- moved to the end
 end
 (f or g)(1)
+local h = i;
+(j or k)(2)
 return a
 -- footer

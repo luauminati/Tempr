@@ -141,7 +141,24 @@ impl<'s> Layout<'s> {
 
         if self.peek() == ";" {
             self.skip();
+
+            // Without it, the parenthesis would call what precedes it.
+            if self.peek() == "(" && !self.ends_with_keyword(index) {
+                self.insert(";");
+            }
         }
+    }
+
+    fn ends_with_keyword(&self, statement: usize) -> bool {
+        matches!(
+            self.kind(statement),
+            NodeKind::Do
+                | NodeKind::If
+                | NodeKind::While
+                | NodeKind::NumericFor
+                | NodeKind::GenericFor
+                | NodeKind::FunctionStatement
+        )
     }
 
     fn if_statement(&mut self, index: usize) {
