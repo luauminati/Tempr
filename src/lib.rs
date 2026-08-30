@@ -19,7 +19,14 @@ const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
 const STACK_SIZE: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndentStyle {
+    Spaces,
+    Tabs,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
+    pub indent_style: IndentStyle,
     /// Columns per level, from 1 to 16.
     pub indent_width: u32,
     /// The width lines wrap at, from 20 to 1000.
@@ -29,6 +36,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            indent_style: IndentStyle::Spaces,
             indent_width: 2,
             column_width: 80,
         }

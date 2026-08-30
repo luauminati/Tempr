@@ -1,4 +1,4 @@
-use tempr::Options;
+use tempr::{IndentStyle, Options};
 
 pub const HELP: &str = "\
 tempr INPUT [-o OUTPUT]
@@ -8,6 +8,7 @@ INPUT with the extension .formatted.luau.
 
   -o, --output PATH  Where to write the result
   --check            Exit with 1 if INPUT is not formatted, and write nothing
+  --indent-type TYPE spaces or tabs (default spaces)
   --indent-width N   Columns per level (default 2)
   --column-width N   Wrapping width (default 80)
 ";
@@ -43,6 +44,7 @@ pub fn parse(
             "-h" | "--help" => return Ok(Command::Help),
             "--check" => is_check = true,
             "-o" | "--output" => output = Some(value()?),
+            "--indent-type" => options.indent_style = style(&value()?)?,
             "--indent-width" => options.indent_width = number(&value()?)?,
             "--column-width" => options.column_width = number(&value()?)?,
             flag if flag.starts_with('-') && flag != "-" => {
@@ -59,6 +61,14 @@ pub fn parse(
         is_check,
         options,
     }))
+}
+
+fn style(text: &str) -> Result<IndentStyle, String> {
+    match text {
+        "spaces" => Ok(IndentStyle::Spaces),
+        "tabs" => Ok(IndentStyle::Tabs),
+        _ => Err(format!("invalid indent type {text}")),
+    }
 }
 
 fn number(text: &str) -> Result<u32, String> {

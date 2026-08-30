@@ -1,4 +1,4 @@
-use tempr::{Error, Options, format};
+use tempr::{Error, IndentStyle, Options, format};
 
 fn formatted(source: &str) -> String {
     let result = format(source, Options::default()).unwrap();
@@ -42,6 +42,20 @@ fixture_tests! {
     types: "types",
     long_types: "long-types",
     luau_extensions: "extensions",
+}
+
+#[test]
+fn tabs_indent_at_the_configured_width() {
+    let options = Options {
+        indent_style: IndentStyle::Tabs,
+        indent_width: 4,
+        column_width: 20,
+    };
+
+    assert_eq!(
+        format("if a then call(first, second) end", options).unwrap(),
+        "if a then\n\tcall(\n\t\tfirst,\n\t\tsecond\n\t)\nend\n"
+    );
 }
 
 #[test]
@@ -134,6 +148,7 @@ fn out_of_range_options_are_rejected() {
         let options = Options {
             indent_width,
             column_width,
+            ..Options::default()
         };
         assert_eq!(format("", options), Err(Error::InvalidOptions));
     }

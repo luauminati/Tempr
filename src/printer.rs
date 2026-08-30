@@ -1,5 +1,5 @@
 use crate::{
-    Options,
+    IndentStyle, Options,
     document::{DocId, Document, Kind, Node, text_width},
 };
 use std::iter;
@@ -218,9 +218,18 @@ impl<'a> Printer<'a> {
             return;
         }
 
-        let width = self.indent_width(self.level) as usize;
+        let level = self.level as usize;
         self.is_line_empty = false;
-        self.output.extend(iter::repeat_n(' ', width));
+
+        match self.options.indent_style {
+            IndentStyle::Tabs => {
+                self.output.extend(iter::repeat_n('\t', level));
+            }
+            IndentStyle::Spaces => {
+                let width = level * self.options.indent_width as usize;
+                self.output.extend(iter::repeat_n(' ', width));
+            }
+        }
     }
 
     fn newline(&mut self, level: u32) {
