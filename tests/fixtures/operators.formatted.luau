@@ -39,3 +39,4 @@ print(
   0.5
 )
 local quotes = { "plain", 'say "hi"', "it's", 'it\'s "both"', [ [[x]] ] = 1 }
+print(-(5i), -5, -5i)

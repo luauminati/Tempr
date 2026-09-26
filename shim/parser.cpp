@@ -474,7 +474,7 @@ public:
             NodeKind::Unary,
             [&]
             {
-                if (node->op == AstExprUnary::Op::Minus && isGroupedUnary(node->expr, AstExprUnary::Op::Minus))
+                if (node->op == AstExprUnary::Op::Minus && isGroupedNumber(node->expr))
                     operand(node->expr);
                 else
                     node->expr->visit(this);
@@ -782,6 +782,12 @@ private:
                 indexer->resultType->visit(this);
             }
         );
+    }
+
+    static bool isGroupedNumber(AstExpr* expression)
+    {
+        return isGroupedUnary(expression, AstExprUnary::Op::Minus) ||
+               (expression->is<AstExprGroup>() && ungrouped(expression)->is<AstExprConstantInteger>());
     }
 
     static AstExpr* ungrouped(AstExpr* expression)
