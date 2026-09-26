@@ -197,6 +197,7 @@ impl<'s> Layout<'s> {
         let mut can_break_inside = false;
         let condition = self.build(|layout| {
             layout.trailing_comments();
+            layout.condition_binding(children);
             let condition = layout.child(children);
             can_break_inside = layout.breaks_inside(condition);
             layout.hung_expression(condition, Hang::Aligned);
@@ -224,6 +225,21 @@ impl<'s> Layout<'s> {
         };
         let header = self.document.group(header);
         self.push(header);
+    }
+
+    pub(super) fn condition_binding(&mut self, children: &mut Children) {
+        let is_binding = self.peek() == "local"
+            || self.peek() == "const" && {
+                let next = self.peek_past(2);
+                next == "=" || next == ":"
+            };
+
+        if is_binding {
+            self.word();
+            self.binding(children);
+            self.space();
+            self.word();
+        }
     }
 
     fn binding(&mut self, children: &mut Children) {

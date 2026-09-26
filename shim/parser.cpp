@@ -176,6 +176,7 @@ public:
             NodeKind::If,
             [&]
             {
+                binding(node->conditionLocal);
                 condition(node->condition);
                 node->thenbody->visit(this);
 
@@ -515,6 +516,7 @@ public:
             NodeKind::Conditional,
             [&]
             {
+                binding(node->conditionLocal);
                 condition(node->condition);
                 node->trueExpr->visit(this);
                 node->falseExpr->visit(this);

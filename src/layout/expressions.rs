@@ -256,6 +256,7 @@ impl<'s> Layout<'s> {
 
     fn condition(&mut self, children: &mut Children) {
         self.word();
+        self.condition_binding(children);
         let condition = self.child(children);
         self.expression(condition);
     }
