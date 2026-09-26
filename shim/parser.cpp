@@ -727,7 +727,9 @@ private:
 
     void condition(AstExpr* expression)
     {
-        if (AstExprGroup* group = expression->as<AstExprGroup>())
+        AstExprGroup* group = expression->as<AstExprGroup>();
+
+        if (group && !group->expr->is<AstExprIfElse>())
             add(NodeKind::RedundantGroup, [&] { condition(group->expr); });
         else
             expression->visit(this);
@@ -782,15 +784,20 @@ private:
         );
     }
 
+    static AstExpr* ungrouped(AstExpr* expression)
+    {
+        while (AstExprGroup* group = expression->as<AstExprGroup>())
+            expression = group->expr;
+
+        return expression;
+    }
+
     static bool isGroupedUnary(AstExpr* expression, AstExprUnary::Op op)
     {
         if (!expression->is<AstExprGroup>())
             return false;
 
-        while (AstExprGroup* group = expression->as<AstExprGroup>())
-            expression = group->expr;
-
-        AstExprUnary* unary = expression->as<AstExprUnary>();
+        AstExprUnary* unary = ungrouped(expression)->as<AstExprUnary>();
         return unary && unary->op == op;
     }
 
