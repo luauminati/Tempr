@@ -1,3 +1,6 @@
+//! The C++ boundary to the official Luau parser (shim), and the crate's only
+//! unsafe code. The types mirror shim/syntax.h; keep them in step.
+
 #![allow(unsafe_code)]
 
 use crate::Error;
