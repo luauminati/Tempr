@@ -1,7 +1,11 @@
+mod blocks;
 mod calls;
+mod containers;
 mod expressions;
+mod functions;
 mod lists;
 mod statements;
+mod tokens;
 mod types;
 
 use crate::{
@@ -40,6 +44,12 @@ struct Children {
     end: usize,
 }
 
+impl Children {
+    fn is_empty(self) -> bool {
+        self.next == self.end
+    }
+}
+
 impl<'s> Layout<'s> {
     fn node(&self, index: usize) -> &'s Node {
         &self.syntax.nodes[index]
@@ -64,7 +74,7 @@ impl<'s> Layout<'s> {
     }
 
     fn next_child(&self, children: &mut Children) -> Option<usize> {
-        if children.next == children.end {
+        if children.is_empty() {
             return None;
         }
 
@@ -74,16 +84,19 @@ impl<'s> Layout<'s> {
     }
 
     fn next_kind(&self, children: Children) -> Option<NodeKind> {
-        (children.next != children.end).then(|| self.kind(children.next))
+        (!children.is_empty()).then(|| self.kind(children.next))
+    }
+
+    fn only_child(&self, mut children: Children) -> Option<usize> {
+        self.next_child(&mut children)
+            .filter(|_| children.is_empty())
     }
 
     fn child(&self, children: &mut Children) -> usize {
         self.next_child(children)
             .expect("the shim emits every operand")
     }
-}
 
-impl<'s> Layout<'s> {
     fn build(&mut self, content: impl FnOnce(&mut Self)) -> DocId {
         let start = self.document.start_sequence();
         content(self);
@@ -118,160 +131,5 @@ impl<'s> Layout<'s> {
 
     fn space(&mut self) {
         self.separate(DocId::SPACE);
-    }
-}
-
-impl<'s> Layout<'s> {
-    fn token_at(&self, position: usize) -> Option<&'s Token<'s>> {
-        self.syntax.tokens.get(position)
-    }
-
-    fn peek(&self) -> &'s str {
-        self.peek_past(0)
-    }
-
-    fn peek_past(&self, count: usize) -> &'s str {
-        self.syntax.tokens[self.position..]
-            .iter()
-            .filter(|token| !token.is_comment())
-            .nth(count)
-            .map_or("", |token| &token.text)
-    }
-
-    fn token(&mut self) {
-        self.leading_comments();
-
-        if let Some(token) = self.token_at(self.position) {
-            let text = self.document.text(&token.text);
-            self.push(text);
-            self.position += 1;
-        }
-    }
-
-    fn word(&mut self) {
-        self.token();
-        self.space();
-    }
-
-    fn skip(&mut self) {
-        self.leading_comments();
-        self.position += 1;
-    }
-
-    fn take(&mut self, text: &str) -> bool {
-        let is_next = self.peek() == text;
-
-        if is_next {
-            self.token();
-        }
-        is_next
-    }
-
-    fn trailing_comments(&mut self) {
-        while let Some(token) = self.token_at(self.position)
-            && !token.starts_line
-            && self.ends_line(self.position)
-        {
-            let comment = self.document.comment(&token.text);
-            self.push(comment);
-            self.position += 1;
-        }
-    }
-
-    fn ends_line(&self, position: usize) -> bool {
-        self.syntax.tokens[position..]
-            .iter()
-            .enumerate()
-            .take_while(|(index, token)| *index == 0 || !token.starts_line)
-            .all(|(_, token)| token.is_comment())
-    }
-
-    fn leading_comments(&mut self) {
-        self.trailing_comments();
-
-        while let Some(token) = self.token_at(self.position)
-            && token.is_comment()
-        {
-            if self.has_own_line(self.position) {
-                self.own_line_comment();
-                self.push(DocId::FRESH_LINE);
-            } else {
-                self.inline_comment();
-            }
-        }
-    }
-
-    fn has_own_line(&self, position: usize) -> bool {
-        self.syntax.tokens[position].starts_line && self.ends_line(position)
-    }
-
-    fn own_line_comment(&mut self) {
-        let comment = &self.syntax.tokens[self.position];
-        self.push(DocId::FRESH_LINE);
-
-        if comment.kind == TokenKind::LineComment {
-            self.push(DocId::BREAK);
-        }
-
-        let comment = self.document.text(&comment.text);
-        self.push(comment);
-        self.position += 1;
-    }
-
-    fn inline_comment(&mut self) {
-        let comment = &self.syntax.tokens[self.position];
-        let comment = self.document.text(&comment.text);
-        let is_before_operand = !matches!(
-            self.peek(),
-            ")" | "]" | "}" | "," | ";" | "." | ":" | "(" | "?"
-        );
-
-        if is_before_operand {
-            self.push(comment);
-            self.push(DocId::SPACE);
-        } else {
-            self.push(DocId::SPACE);
-            self.push(comment);
-        }
-        self.position += 1;
-    }
-
-    fn final_comments(&mut self) {
-        self.trailing_comments();
-
-        while let Some(token) = self.token_at(self.position)
-            && token.is_comment()
-            && self.has_own_line(self.position)
-        {
-            self.blank_line();
-            self.own_line_comment();
-        }
-    }
-
-    fn blank_line(&mut self) {
-        self.trailing_comments();
-
-        if self
-            .token_at(self.position)
-            .is_some_and(|token| token.follows_blank_line)
-        {
-            self.push(DocId::BLANK_LINE);
-        }
-    }
-
-    fn verbatim(&mut self, index: usize) {
-        self.leading_comments();
-
-        let Some(first) = self.token_at(self.position) else {
-            return;
-        };
-        let end = self.node(index).value as usize;
-        let text = self.document.text(&self.syntax.source[first.start..end]);
-        self.push(text);
-
-        self.position = self
-            .syntax
-            .tokens
-            .partition_point(|token| token.start < end);
     }
 }

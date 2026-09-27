@@ -1,104 +1,9 @@
 use super::{
-    Children, DocId, Layout, NodeKind, Printer, Token, lists::ListEnd,
+    Children, DocId, Layout, NodeKind, expressions::Hang, lists::ListEnd,
 };
-use crate::layout::expressions::Hang;
 
 impl<'s> Layout<'s> {
-    pub(super) fn root(&mut self, printer: &mut Printer<'s>) {
-        let mut statements = self.children(0);
-        let mut is_first = true;
-
-        while let Some(token) = self.token_at(self.position) {
-            if token.follows_blank_line && !is_first {
-                printer.blank_line();
-            }
-            is_first = false;
-
-            let line = self.build(|layout| {
-                if token.is_comment() {
-                    layout.own_line_comment();
-                } else if let Some(statement) =
-                    layout.next_child(&mut statements)
-                {
-                    layout.statement(statement);
-                } else {
-                    layout.token();
-                }
-                layout.trailing_comments();
-            });
-
-            printer.print_line(&self.document, line);
-            self.document.clear();
-        }
-    }
-
-    fn block(&mut self, mut statements: Children) {
-        self.indent(|layout| {
-            let mut is_first = true;
-
-            loop {
-                layout.trailing_comments();
-
-                let Some(token) = layout.token_at(layout.position) else {
-                    return;
-                };
-                let is_done = statements.next == statements.end;
-
-                if is_done && layout.starts_next_branch() {
-                    return;
-                }
-                if token.follows_blank_line && !is_first {
-                    layout.push(DocId::BLANK_LINE);
-                }
-                is_first = false;
-
-                if token.is_comment() {
-                    layout.own_line_comment();
-                } else if let Some(statement) =
-                    layout.next_child(&mut statements)
-                {
-                    layout.push(DocId::HARD_LINE);
-                    layout.statement(statement);
-                }
-            }
-        });
-    }
-
-    fn starts_next_branch(&self) -> bool {
-        let tokens = &self.syntax.tokens[self.position..];
-        let Some(keyword) = tokens.iter().find(|token| !token.is_comment())
-        else {
-            return false;
-        };
-
-        if !tokens[0].is_comment() {
-            return true;
-        }
-
-        matches!(&*keyword.text, "else" | "elseif")
-            && keyword.starts_line
-            && tokens[0].starts_line
-            && self.source_column(&tokens[0]) <= self.source_column(keyword)
-    }
-
-    fn source_column(&self, token: &Token<'_>) -> usize {
-        let before = &self.syntax.source[..token.start];
-        before.len() - before.rfind('\n').map_or(0, |newline| newline + 1)
-    }
-
-    fn blank_line_before_comment(&mut self) {
-        if self.token_at(self.position).is_some_and(Token::is_comment) {
-            self.blank_line();
-        }
-    }
-
-    fn block_until_keyword(&mut self, block: usize) {
-        self.block(self.children(block));
-        self.push(DocId::HARD_LINE);
-        self.token();
-    }
-
-    fn statement(&mut self, index: usize) {
+    pub(super) fn statement(&mut self, index: usize) {
         let mut children = self.children(index);
 
         match self.kind(index) {
@@ -242,29 +147,6 @@ impl<'s> Layout<'s> {
         }
     }
 
-    fn binding(&mut self, children: &mut Children) {
-        self.token();
-
-        if self.take("<") {
-            self.token();
-            self.token();
-        }
-        if self.take(":") {
-            self.space();
-            let annotation = self.child(children);
-            self.type_annotation(annotation);
-        }
-    }
-
-    fn bindings(&mut self, children: &mut Children) {
-        self.binding(children);
-
-        while self.take(",") {
-            self.space();
-            self.binding(children);
-        }
-    }
-
     fn for_statement(&mut self, mut children: Children) {
         self.word();
         self.bindings(&mut children);
@@ -289,7 +171,7 @@ impl<'s> Layout<'s> {
     fn return_statement(&mut self, children: Children) {
         self.token();
 
-        if children.next == children.end {
+        if children.is_empty() {
             return;
         }
 
@@ -301,15 +183,10 @@ impl<'s> Layout<'s> {
         let stacked = self.document.indent(stacked);
         let stacked = self.document.group(stacked);
 
-        let values = match (&*items, self.hug(&items)) {
-            ([value], _) => value.document,
-            (_, Some(inline)) => {
-                self.document
-                    .choice(inline.document, inline.prefix, stacked)
-            }
-            (_, None) => stacked,
-        };
-        self.push(values);
+        match &*items {
+            [value] => self.push(value.document),
+            _ => self.hug([DocId::EMPTY, DocId::EMPTY], &items, stacked),
+        }
     }
 
     fn local_statement(&mut self, mut children: Children) {
@@ -320,7 +197,7 @@ impl<'s> Layout<'s> {
         self.word();
         self.bindings(&mut children);
 
-        if children.next != children.end {
+        if !children.is_empty() {
             self.values(children);
         }
     }
@@ -344,14 +221,11 @@ impl<'s> Layout<'s> {
         self.token();
         self.trailing_comments();
 
-        let first = children.next;
-        let is_single = self.node(first).end as usize == children.end;
-
-        if is_single {
-            let value = self.build(|layout| layout.expression(first));
-            let value =
-                self.document.hanging(value, self.prefers_own_line(first));
-            self.push(value);
+        if let Some(value) = self.only_child(children) {
+            let document = self.build(|layout| layout.expression(value));
+            let prefers_own_line = self.prefers_own_line(value);
+            let document = self.document.hanging(document, prefers_own_line);
+            self.push(document);
             return;
         }
 
@@ -362,19 +236,7 @@ impl<'s> Layout<'s> {
         let stacked = self.document.indent(stacked);
         let stacked = self.document.group(stacked);
 
-        let values = match self.hug(&items) {
-            Some(inline) => {
-                let document =
-                    self.document.concat([DocId::SPACE, inline.document]);
-                self.document.choice(
-                    document,
-                    inline.prefix.saturating_add(1),
-                    stacked,
-                )
-            }
-            None => stacked,
-        };
-        self.push(values);
+        self.hug([DocId::SPACE, DocId::EMPTY], &items, stacked);
     }
 
     fn prefers_own_line(&self, value: usize) -> bool {
@@ -385,98 +247,6 @@ impl<'s> Layout<'s> {
                 | NodeKind::Binary
                 | NodeKind::Conditional
         )
-    }
-
-    fn function_statement(&mut self, mut children: Children) {
-        self.attributes(DocId::HARD_LINE);
-
-        while matches!(self.peek(), "export" | "local" | "const" | "type") {
-            self.word();
-        }
-        self.word();
-
-        let first = self.child(&mut children);
-        if self.kind(first) == NodeKind::Function {
-            self.token();
-            self.function_body(first);
-        } else {
-            self.expression(first);
-            let function = self.child(&mut children);
-            self.function_body(function);
-        }
-    }
-
-    pub(super) fn attributes(&mut self, separator: DocId) {
-        while self.peek().starts_with('@') {
-            let is_list = self.peek() == "@[";
-            self.token();
-
-            while is_list && !self.take("]") && !self.peek().is_empty() {
-                let is_comma = self.peek() == ",";
-                self.token();
-                if is_comma || self.peek() == "=" || self.peek() == "{" {
-                    self.space();
-                }
-            }
-            self.separate(separator);
-        }
-    }
-
-    pub(super) fn function_body(&mut self, index: usize) {
-        let mut children = self.children(index);
-        self.type_parameters(&mut children);
-
-        let parameters = self.build(|layout| layout.parameters(&mut children));
-        let mut has_table_result = false;
-        let result = self.build(|layout| {
-            if layout.take(":") {
-                layout.space();
-                let result = layout.child(&mut children);
-                has_table_result = layout.kind(result) == NodeKind::TypeTable;
-                layout.type_annotation(result);
-            }
-        });
-
-        let signature = if has_table_result {
-            let parameters = self.document.group(parameters);
-            self.document.concat([parameters, result])
-        } else {
-            let signature = self.document.concat([parameters, result]);
-            self.document.group(signature)
-        };
-        self.push(signature);
-
-        let body = self.child(&mut children);
-        let is_empty = self.children(body).next == self.children(body).end
-            && self
-                .token_at(self.position)
-                .is_some_and(|token| !token.is_comment());
-
-        if is_empty {
-            self.space();
-            self.token();
-        } else {
-            self.block_until_keyword(body);
-        }
-    }
-
-    fn parameters(&mut self, children: &mut Children) {
-        self.token();
-
-        if !matches!(self.peek(), ")" | "") {
-            self.indent(|layout| {
-                layout.separate(DocId::SOFT_LINE);
-                layout.binding(children);
-
-                while layout.take(",") {
-                    layout.separate(DocId::LINE);
-                    layout.binding(children);
-                }
-                layout.final_comments();
-            });
-            self.push(DocId::SOFT_LINE);
-        }
-        self.token();
     }
 
     fn type_alias(&mut self, mut children: Children) {

@@ -123,7 +123,7 @@ impl<'s> Layout<'s> {
 
         // Two minus signs would start a comment.
         let precedes_minus = self
-            .token_at(self.position)
+            .next_token()
             .is_some_and(|token| token.text.starts_with('-'));
 
         if operator == "not" || precedes_minus {
@@ -174,7 +174,8 @@ impl<'s> Layout<'s> {
             }
         });
 
-        let prefix = if self.is_container(self.last_operand(index)) {
+        let [_, last] = self.operand_pair(index);
+        let prefix = if self.is_container(last) {
             self.document.node(inline).prefix
         } else {
             let rest = self.document.node(rest).flat;
@@ -209,17 +210,15 @@ impl<'s> Layout<'s> {
             return;
         }
 
-        let mut children = self.children(index);
-        let left = self.child(&mut children);
-        let right = self.child(&mut children);
+        let [left, right] = self.operand_pair(index);
         self.operands(left, precedence, false, operands);
         self.operands(right, precedence, is_last, operands);
     }
 
-    pub(super) fn last_operand(&self, index: usize) -> usize {
+    pub(super) fn operand_pair(&self, index: usize) -> [usize; 2] {
         let mut children = self.children(index);
-        self.child(&mut children);
-        self.child(&mut children)
+        let left = self.child(&mut children);
+        [left, self.child(&mut children)]
     }
 
     /// Lays out an if expression that is too long with a line per branch:

@@ -1,4 +1,5 @@
 use super::{Children, DocId, Layout, NodeKind};
+use crate::document::Node;
 
 #[derive(Clone, Copy)]
 pub(super) struct Item {
@@ -21,13 +22,11 @@ impl<'s> Layout<'s> {
         layout_item: fn(&mut Self, usize),
     ) -> Vec<Item> {
         let mut items = Vec::new();
-        let first = children.next;
+        let only_child = self.only_child(children);
 
         while let Some(child) = self.next_child(&mut children) {
-            let is_last = children.next == children.end;
-            let mut has_comment = self
-                .token_at(self.position)
-                .is_some_and(|token| token.is_comment());
+            let is_last = children.is_empty();
+            let mut has_comment = self.at_comment();
 
             let document = self.build(|layout| {
                 layout_item(layout, child);
@@ -43,7 +42,6 @@ impl<'s> Layout<'s> {
                 has_comment |= layout.position > position;
             });
 
-            let is_only = is_last && child == first;
             let is_multiline_string = self.kind(child) == NodeKind::Atom
                 && self.document.node(document).can_break;
 
@@ -52,60 +50,71 @@ impl<'s> Layout<'s> {
                 has_comment,
                 is_container: is_multiline_string
                     || self.is_container(child)
-                    || is_only && self.breaks_inside(child),
+                    || only_child == Some(child) && self.breaks_inside(child),
             });
         }
 
         items
     }
 
-    pub(super) fn is_container(&self, index: usize) -> bool {
-        let index = self.unwrapped(index);
-
-        match self.kind(index) {
-            NodeKind::Function => true,
-            NodeKind::Table => {
-                self.children(index).next != self.children(index).end
-            }
-            _ => false,
-        }
-    }
-
-    pub(super) fn breaks_inside(&self, index: usize) -> bool {
-        let index = self.unwrapped(index);
-
-        match self.kind(index) {
-            NodeKind::Call => self.call_breaks_inside(index),
-            NodeKind::Binary => {
-                self.breaks_inside(index + 1)
-                    || self.is_container(self.last_operand(index))
-            }
-            _ => self.is_container(index),
-        }
-    }
-
-    fn call_breaks_inside(&self, index: usize) -> bool {
-        let mut arguments = self.children(index);
-        let callee = self.child(&mut arguments);
-        let is_function_call = self.kind(callee) == NodeKind::Group
-            && self.is_container(callee + 1);
-
-        if is_function_call {
-            return true;
-        }
-
-        let Some(first) = self.next_child(&mut arguments) else {
-            return false;
+    /// Pushes items between two documents on one line that breaks only inside
+    /// neighboring containers, such as function arguments:
+    ///
+    /// ```lua
+    /// call(first, function()
+    ///   body()
+    /// end)
+    /// ```
+    pub(super) fn hug(
+        &mut self,
+        [open, close]: [DocId; 2],
+        items: &[Item],
+        stacked: DocId,
+    ) {
+        let Some(prefix) = self.hugged_prefix(items) else {
+            self.push(stacked);
+            return;
         };
-        if arguments.next == arguments.end {
-            return self.breaks_inside(first);
+
+        let prefix = prefix.saturating_add(self.document.node(open).flat);
+        let items = self.join(items, DocId::SPACE);
+        let inline = self.document.concat([open, items, close]);
+        let layout = self.document.choice(inline, prefix, stacked);
+        self.push(layout);
+    }
+
+    fn hugged_prefix(&self, items: &[Item]) -> Option<u32> {
+        if items.iter().any(|item| item.has_comment) {
+            return None;
         }
 
-        let mut has_container = self.is_container(first);
-        while let Some(argument) = self.next_child(&mut arguments) {
-            has_container |= self.is_container(argument);
+        let last_open = items.iter().rposition(|item| item.is_container)?;
+        let first_open = items[..last_open]
+            .iter()
+            .rposition(|item| !item.is_container)
+            .map_or(0, |index| index + 1);
+        let (before, open) = items.split_at(first_open);
+        let after = &items[last_open + 1..];
+
+        if after.iter().any(|item| self.item_node(item).can_break) {
+            return None;
         }
-        has_container
+
+        let before = self
+            .separated_width(before)
+            .saturating_add(self.item_node(&open[0]).prefix);
+        Some(before.max(self.separated_width(after)))
+    }
+
+    fn separated_width(&self, items: &[Item]) -> u32 {
+        items
+            .iter()
+            .map(|item| self.item_node(item).flat)
+            .fold(items.len() as u32, u32::saturating_add)
+    }
+
+    fn item_node(&self, item: &Item) -> Node<'s> {
+        self.document.node(item.document)
     }
 
     pub(super) fn join(&mut self, items: &[Item], separator: DocId) -> DocId {
@@ -116,40 +125,6 @@ impl<'s> Layout<'s> {
                 }
                 layout.push(item.document);
             }
-        })
-    }
-
-    pub(super) fn hug(&mut self, items: &[Item]) -> Option<Inline> {
-        if items.iter().any(|item| item.has_comment) {
-            return None;
-        }
-
-        let last_open = items.iter().rposition(|item| item.is_container)?;
-        let first_open = items[..last_open]
-            .iter()
-            .rposition(|item| !item.is_container)
-            .map_or(0, |index| index + 1);
-
-        if items[last_open + 1..]
-            .iter()
-            .any(|item| self.document.node(item.document).can_break)
-        {
-            return None;
-        }
-
-        let width = |items: &[Item]| {
-            items
-                .iter()
-                .map(|item| self.document.node(item.document).flat)
-                .fold(items.len() as u32, u32::saturating_add)
-        };
-        let open = self.document.node(items[first_open].document);
-        let before = width(&items[..first_open]).saturating_add(open.prefix);
-        let after = width(&items[last_open + 1..]);
-
-        Some(Inline {
-            document: self.join(items, DocId::SPACE),
-            prefix: before.max(after),
         })
     }
 
@@ -176,10 +151,10 @@ impl<'s> Layout<'s> {
 
     pub(super) fn braced(
         &mut self,
-        mut children: Children,
+        children: Children,
         layout_item: fn(&mut Self, usize),
     ) {
-        if children.next == children.end && self.peek_past(1) == "}" {
+        if children.is_empty() && self.peek_past(1) == "}" {
             self.empty_braces();
             return;
         }
@@ -188,35 +163,39 @@ impl<'s> Layout<'s> {
             layout.token();
             layout.trailing_comments();
 
-            if layout
-                .token_at(layout.position)
-                .is_some_and(|token| token.starts_line)
-            {
+            if layout.next_token().is_some_and(|token| token.starts_line) {
                 layout.push(DocId::BREAK);
             }
 
             layout.indent(|layout| {
                 layout.push(DocId::LINE);
-
-                while let Some(child) = layout.next_child(&mut children) {
-                    layout_item(layout, child);
-
-                    if matches!(layout.peek(), "," | ";") {
-                        layout.skip();
-                    }
-                    if children.next == children.end {
-                        layout.push(DocId::TRAILING_COMMA);
-                        layout.final_comments();
-                    } else {
-                        layout.insert(",");
-                        layout.blank_line();
-                        layout.push(DocId::LINE);
-                    }
-                }
+                layout.braced_items(children, layout_item);
             });
             layout.push(DocId::LINE);
             layout.token();
         });
+    }
+
+    fn braced_items(
+        &mut self,
+        mut children: Children,
+        layout_item: fn(&mut Self, usize),
+    ) {
+        while let Some(child) = self.next_child(&mut children) {
+            layout_item(self, child);
+
+            if matches!(self.peek(), "," | ";") {
+                self.skip();
+            }
+            if children.is_empty() {
+                self.push(DocId::TRAILING_COMMA);
+                self.final_comments();
+            } else {
+                self.insert(",");
+                self.blank_line();
+                self.push(DocId::LINE);
+            }
+        }
     }
 
     fn empty_braces(&mut self) {
@@ -227,10 +206,4 @@ impl<'s> Layout<'s> {
             layout.token();
         });
     }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct Inline {
-    pub document: DocId,
-    pub prefix: u32,
 }

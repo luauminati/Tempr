@@ -1,0 +1,96 @@
+use super::{Children, DocId, Layout, Printer, Token};
+
+impl<'s> Layout<'s> {
+    pub(super) fn root(&mut self, printer: &mut Printer<'s>) {
+        let mut statements = self.children(0);
+        let mut is_first = true;
+
+        while let Some(token) = self.next_token() {
+            if token.follows_blank_line && !is_first {
+                printer.blank_line();
+            }
+            is_first = false;
+
+            let line = self.build(|layout| {
+                if token.is_comment() {
+                    layout.own_line_comment();
+                } else if let Some(statement) =
+                    layout.next_child(&mut statements)
+                {
+                    layout.statement(statement);
+                } else {
+                    layout.token();
+                }
+                layout.trailing_comments();
+            });
+
+            printer.print_line(&self.document, line);
+            self.document.clear();
+        }
+    }
+
+    pub(super) fn block(&mut self, mut statements: Children) {
+        self.indent(|layout| {
+            let mut is_first = true;
+
+            loop {
+                layout.trailing_comments();
+
+                let Some(token) = layout.next_token() else {
+                    return;
+                };
+
+                if statements.is_empty() && layout.starts_next_branch() {
+                    return;
+                }
+                if token.follows_blank_line && !is_first {
+                    layout.push(DocId::BLANK_LINE);
+                }
+                is_first = false;
+
+                if token.is_comment() {
+                    layout.own_line_comment();
+                } else if let Some(statement) =
+                    layout.next_child(&mut statements)
+                {
+                    layout.push(DocId::HARD_LINE);
+                    layout.statement(statement);
+                }
+            }
+        });
+    }
+
+    fn starts_next_branch(&self) -> bool {
+        let tokens = &self.syntax.tokens[self.position..];
+        let Some(keyword) = tokens.iter().find(|token| !token.is_comment())
+        else {
+            return false;
+        };
+
+        if !tokens[0].is_comment() {
+            return true;
+        }
+
+        matches!(&*keyword.text, "else" | "elseif")
+            && keyword.starts_line
+            && tokens[0].starts_line
+            && self.source_column(&tokens[0]) <= self.source_column(keyword)
+    }
+
+    fn source_column(&self, token: &Token<'_>) -> usize {
+        let before = &self.syntax.source[..token.start];
+        before.len() - before.rfind('\n').map_or(0, |newline| newline + 1)
+    }
+
+    pub(super) fn blank_line_before_comment(&mut self) {
+        if self.at_comment() {
+            self.blank_line();
+        }
+    }
+
+    pub(super) fn block_until_keyword(&mut self, block: usize) {
+        self.block(self.children(block));
+        self.push(DocId::HARD_LINE);
+        self.token();
+    }
+}

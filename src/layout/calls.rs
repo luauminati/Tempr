@@ -174,7 +174,7 @@ impl<'s> Layout<'s> {
             return;
         }
 
-        if children.next == children.end {
+        if children.is_empty() {
             self.token();
             self.token();
             return;
@@ -197,21 +197,12 @@ impl<'s> Layout<'s> {
 
         let is_commented = self.document.node(open).is_multiline()
             || self.document.node(comments).is_multiline();
-        let inline = self.hug(&items).filter(|_| !is_commented);
 
-        let arguments = match inline {
-            Some(inline) => {
-                let document =
-                    self.document.concat([open, inline.document, close]);
-                self.document.choice(
-                    document,
-                    inline.prefix.saturating_add(1),
-                    stacked,
-                )
-            }
-            None => stacked,
-        };
-        self.push(arguments);
+        if is_commented {
+            self.push(stacked);
+        } else {
+            self.hug([open, close], &items, stacked);
+        }
     }
 }
 

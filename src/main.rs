@@ -10,13 +10,14 @@ use std::{
 };
 
 const STANDARD_STREAM: &str = "-";
+const FAILURE_CODE: u8 = 2;
 
 fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(error) => {
             eprintln!("tempr: {error}");
-            ExitCode::from(2)
+            ExitCode::from(FAILURE_CODE)
         }
     }
 }
