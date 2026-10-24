@@ -6,11 +6,12 @@ tempr INPUT [-o OUTPUT]
 INPUT and OUTPUT may be '-' for standard input and output. OUTPUT defaults to
 INPUT with the extension .formatted.luau.
 
-  -o, --output PATH  Where to write the result
-  --check            Exit with 1 if INPUT is not formatted, and write nothing
-  --indent-type TYPE spaces or tabs (default spaces)
-  --indent-width N   Columns per level (default 2)
-  --column-width N   Wrapping width (default 80)
+  -o, --output PATH   Where to write the result
+  --check             Exit with 1 if INPUT is not formatted, and write nothing
+  --indent-type TYPE  spaces or tabs (default spaces)
+  --indent-width N    Columns per level (default 2)
+  --column-width N    Wrapping width (default 80)
+  -h, --help          Print this text
 ";
 
 pub enum Command {

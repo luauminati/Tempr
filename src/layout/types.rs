@@ -87,17 +87,8 @@ impl<'s> Layout<'s> {
             let key = self.child(&mut children);
             self.type_annotation(key);
             self.token();
-        } else if self.take("[") {
-            let is_bracket_string = self.peek().starts_with('[');
-
-            if is_bracket_string {
-                self.space();
-            }
-            self.token();
-            if is_bracket_string {
-                self.space();
-            }
-            self.token();
+        } else if self.peek() == "[" {
+            self.string_key();
         } else {
             self.token();
         }
@@ -105,6 +96,20 @@ impl<'s> Layout<'s> {
         self.word();
         let value = self.child(&mut children);
         self.type_annotation(value);
+    }
+
+    fn string_key(&mut self) {
+        self.token();
+        let is_bracket_string = self.peek().starts_with('[');
+
+        if is_bracket_string {
+            self.space();
+        }
+        self.token();
+        if is_bracket_string {
+            self.space();
+        }
+        self.token();
     }
 
     fn type_access(&mut self) {

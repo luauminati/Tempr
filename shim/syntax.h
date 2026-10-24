@@ -83,9 +83,7 @@ struct Node
 {
     NodeKind kind;
     uint32_t end;
-
     uint32_t depth;
-
     int32_t value;
 };
 
