@@ -1,5 +1,5 @@
 use crate::{
-    Error, literals,
+    Error,
     parser::{Node, NodeKind, Parsed, RawToken, TokenKind},
 };
 use std::{
@@ -33,21 +33,27 @@ pub struct Syntax<'a> {
 }
 
 impl<'a> Syntax<'a> {
-    pub fn parse(source: &'a str) -> Result<Self, Error> {
+    pub fn parse(
+        source: &'a str,
+        spell_literal: fn(&str) -> Cow<'_, str>,
+    ) -> Result<Self, Error> {
         reject_nul(source)?;
         let parsed = Parsed::new(source)?;
 
         Ok(Self {
             source,
-            tokens: read_tokens(source, parsed.tokens()),
+            tokens: read_tokens(source, parsed.tokens(), spell_literal),
             nodes: parsed.nodes().to_vec(),
         })
     }
 
-    pub fn is_equivalent(&self, other: &Self) -> bool {
+    pub fn is_same_program(&self, other: &Self) -> bool {
         self.significant_nodes().eq(other.significant_nodes())
             && self.significant_tokens().eq(other.significant_tokens())
-            && self.comments_hash() == other.comments_hash()
+    }
+
+    pub fn has_same_comments(&self, other: &Self) -> bool {
+        self.comments_hash() == other.comments_hash()
     }
 
     fn significant_nodes(&self) -> impl Iterator<Item = (NodeKind, u32, i32)> {
@@ -80,7 +86,11 @@ impl<'a> Syntax<'a> {
     }
 }
 
-fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
+fn read_tokens<'a>(
+    source: &'a str,
+    raw: &[RawToken],
+    spell_literal: fn(&str) -> Cow<'_, str>,
+) -> Vec<Token<'a>> {
     let mut previous_end = 0;
 
     raw.iter()
@@ -95,7 +105,7 @@ fn read_tokens<'a>(source: &'a str, raw: &[RawToken]) -> Vec<Token<'a>> {
 
             Token {
                 text: match token.kind {
-                    TokenKind::Code => literals::normalize(text),
+                    TokenKind::Code => spell_literal(text),
                     TokenKind::LineComment => Cow::Borrowed(text.trim_end()),
                     TokenKind::BlockComment => Cow::Borrowed(text),
                 },

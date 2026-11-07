@@ -39,7 +39,7 @@ impl fmt::Display for Error {
                 formatter.write_str("the Luau parser failed")
             }
             Self::ChangedSyntax => {
-                formatter.write_str("formatting would change the syntax")
+                formatter.write_str("the result would not be the same program")
             }
         }
     }

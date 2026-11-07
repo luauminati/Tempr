@@ -2,6 +2,7 @@ mod document;
 mod error;
 mod layout;
 mod literals;
+mod minify;
 mod parser;
 mod printer;
 mod syntax;
@@ -59,37 +60,57 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
         return Err(Error::InvalidOptions);
     }
 
-    thread::scope(|scope| {
-        thread::Builder::new()
-            .stack_size(STACK_SIZE)
-            .spawn_scoped(scope, || format_on_this_thread(source, options))
-            .map_err(|_| Error::ParserFailure)?
-            .join()
-            .unwrap_or_else(|panic| panic::resume_unwind(panic))
+    rewrite(source, |code| {
+        let syntax = Syntax::parse(code, literals::normalize)?;
+        let formatted = layout::render(&syntax, options, code.len());
+        let result = Syntax::parse(&formatted, literals::normalize)
+            .map_err(|_| Error::ChangedSyntax)?;
+
+        if result.is_same_program(&syntax) && result.has_same_comments(&syntax)
+        {
+            Ok(formatted)
+        } else {
+            Err(Error::ChangedSyntax)
+        }
     })
 }
 
-fn format_on_this_thread(
+pub fn minify(source: &str) -> Result<String, Error> {
+    rewrite(source, |code| {
+        let syntax = Syntax::parse(code, literals::normalize)?;
+        let minified = minify::render(&syntax);
+        let result = Syntax::parse(&minified, literals::normalize)
+            .map_err(|_| Error::ChangedSyntax)?;
+
+        if result.is_same_program(&syntax) {
+            Ok(minified)
+        } else {
+            Err(Error::ChangedSyntax)
+        }
+    })
+}
+
+fn rewrite(
     source: &str,
-    options: Options,
+    rewrite_code: impl FnOnce(&str) -> Result<String, Error> + Send,
 ) -> Result<String, Error> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let (shebang, code) = split_shebang(source);
     let shebang_lines = u32::from(!shebang.is_empty());
-    let syntax =
-        Syntax::parse(code).map_err(|error| error.below(shebang_lines))?;
-    let formatted = layout::render(&syntax, options, code.len());
 
-    let is_unchanged = Syntax::parse(&formatted)
-        .is_ok_and(|result| result.is_equivalent(&syntax));
-
-    if !is_unchanged {
-        return Err(Error::ChangedSyntax);
-    }
+    let rewritten = thread::scope(|scope| {
+        thread::Builder::new()
+            .stack_size(STACK_SIZE)
+            .spawn_scoped(scope, || rewrite_code(code))
+            .map_err(|_| Error::ParserFailure)?
+            .join()
+            .unwrap_or_else(|panic| panic::resume_unwind(panic))
+    })
+    .map_err(|error| error.below(shebang_lines))?;
 
     Ok(match shebang {
-        "" => formatted,
-        _ => format!("{}\n{formatted}", shebang.trim_end()),
+        "" => rewritten,
+        _ => format!("{}\n{rewritten}", shebang.trim_end()),
     })
 }
 
