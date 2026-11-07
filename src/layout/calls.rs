@@ -58,7 +58,7 @@ impl<'s> Layout<'s> {
     }
 
     fn is_short_name(&self, head: usize) -> bool {
-        self.kind(head) == NodeKind::Atom
+        self.kind(head) == NodeKind::Name
             && (self.peek().len() <= SHORT_NAME_LENGTH
                 || self
                     .peek()

@@ -60,10 +60,7 @@ impl<'a> Syntax<'a> {
         self.nodes
             .iter()
             .filter(|node| node.kind != NodeKind::RedundantGroup)
-            .map(|node| match node.kind {
-                NodeKind::Verbatim => (node.kind, node.depth, 0),
-                _ => (node.kind, node.depth, node.value),
-            })
+            .map(|node| (node.kind, node.depth, node.value))
     }
 
     fn significant_tokens(&self) -> impl Iterator<Item = &str> {

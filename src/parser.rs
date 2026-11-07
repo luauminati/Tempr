@@ -46,6 +46,8 @@ pub enum NodeKind {
     TypeAlias,
     TypeFunction,
     Atom,
+    Name,
+    String,
     Group,
     RedundantGroup,
     Field,
@@ -90,8 +92,13 @@ pub struct Node {
     pub end: u32,
     pub depth: u32,
     /// Binary: the precedence, negative if right associative.
+    /// String and TypeSingleton: a hash of the string they stand for.
     /// TypeReference: whether it has a parameter list.
     pub value: i32,
+    /// A position in the source, or 0 for other kinds.
+    /// Statements and Verbatim: the end, after any semicolon.
+    /// Groups and Call: behind the opening parenthesis.
+    pub offset: u32,
 }
 
 #[repr(C)]

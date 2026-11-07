@@ -8,6 +8,35 @@ fn assert_minifies(cases: &[(&str, &str)]) {
 }
 
 #[test]
+fn calls_lose_the_parentheses_of_a_string_or_table() {
+    assert_minifies(&[
+        ("print('hi')", "print\"hi\""),
+        ("print({})", "print{}"),
+        ("print(((\"hi\")))", "print\"hi\""),
+        ("print([[a]]).b('c'):d({ 1 })", "print[[a]].b\"c\":d{1}"),
+        ("print( -- comment\n'hi')", "print\"hi\""),
+        ("f<<number>>('x')", "f<<number>>\"x\""),
+        ("return (a or b)('x')", "return(a or b)\"x\""),
+    ]);
+}
+
+#[test]
+fn other_calls_keep_their_parentheses() {
+    assert_minifies(&[
+        ("print()", "print()"),
+        ("print('a', 'b')", "print(\"a\",\"b\")"),
+        ("print('a' .. 'b')", "print(\"a\"..\"b\")"),
+        ("print(`{a}`)", "print(`{a}`)"),
+        ("print(#'a')", "print(#\"a\")"),
+        ("print(('a'):rep(2))", "print((\"a\"):rep(2))"),
+        ("print((f()))", "print((f()))"),
+        ("print(({}).a)", "print(({}).a)"),
+        ("type A = typeof('a')", "type A=typeof(\"a\")"),
+        ("type A = ('a') -> ()", "type A=(\"a\")->()"),
+    ]);
+}
+
+#[test]
 fn spaces_stay_only_between_tokens_that_would_merge() {
     assert_minifies(&[
         ("local a = 1 .. 2", "local a=1 ..2"),
@@ -20,6 +49,7 @@ fn spaces_stay_only_between_tokens_that_would_merge() {
         ),
         ("type A<T> = T", "type A<T> =T"),
         ("return `{ {} }{a}`", "return`{ {}}{a}`"),
+        ("if (a) then return 'b' end", "if a then return\"b\"end"),
     ]);
 }
 

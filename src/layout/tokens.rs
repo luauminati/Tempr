@@ -148,7 +148,7 @@ impl<'s> Layout<'s> {
         let Some(first) = self.next_token() else {
             return;
         };
-        let end = self.node(index).value as usize;
+        let end = self.node(index).offset as usize;
         let text = self.document.text(&self.syntax.source[first.start..end]);
         self.push(text);
 

@@ -42,6 +42,8 @@ enum class NodeKind : uint32_t
     TypeFunction,
 
     Atom,
+    Name,
+    String,
     Group,
     RedundantGroup,
     Field,
@@ -85,6 +87,7 @@ struct Node
     uint32_t end;
     uint32_t depth;
     int32_t value;
+    uint32_t offset;
 };
 
 struct Parsed

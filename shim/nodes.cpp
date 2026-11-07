@@ -116,10 +116,14 @@ public:
             {
                 for (AstStat* statement : block->body)
                 {
+                    size_t index = nodes.size();
+
                     if (statement->is<AstStatBlock>())
                         add(NodeKind::Do, statement);
                     else
                         statement->visit(this);
+
+                    nodes[index].offset = lines.offset(statement->location.end);
                 }
             }
         );
@@ -314,12 +318,26 @@ public:
 
     bool visit(AstExprConstantString* node) override
     {
-        return leaf(NodeKind::Atom, hash(node->value));
+        return leaf(NodeKind::String, hash(node->value));
+    }
+
+    bool visit(AstExprLocal*) override
+    {
+        return leaf(NodeKind::Name);
+    }
+
+    bool visit(AstExprGlobal*) override
+    {
+        return leaf(NodeKind::Name);
     }
 
     bool visit(AstExprGroup* node) override
     {
-        add(isSelfContained(node->expr) ? NodeKind::RedundantGroup : NodeKind::Group, node->expr);
+        if (isSelfContained(node->expr))
+            redundantGroup(node, [&] { node->expr->visit(this); });
+        else
+            add(NodeKind::Group, node->expr);
+
         return false;
     }
 
@@ -354,7 +372,9 @@ public:
                     operand(node->func);
 
                 expressions(node->args);
-            }
+            },
+            0,
+            lines.offset(node->argLocation.begin)
         );
         return false;
     }
@@ -599,11 +619,11 @@ private:
     uint32_t depth = 0;
 
     template<typename Children>
-    void add(NodeKind kind, const Children& children, int32_t value = 0)
+    void add(NodeKind kind, const Children& children, int32_t value = 0, uint32_t offset = 0)
     {
         size_t index = nodes.size();
         bool isCounted = kind != NodeKind::RedundantGroup;
-        nodes.push_back({kind, 0, depth, value});
+        nodes.push_back({kind, 0, depth, value, offset});
         depth += isCounted;
 
         if constexpr (std::is_invocable_v<Children>)
@@ -623,7 +643,14 @@ private:
 
     bool verbatim(AstNode* node)
     {
-        return leaf(NodeKind::Verbatim, int32_t(lines.offset(node->location.end)));
+        add(NodeKind::Verbatim, [] {}, 0, lines.offset(node->location.end));
+        return false;
+    }
+
+    template<typename Children>
+    void redundantGroup(AstExprGroup* group, const Children& children)
+    {
+        add(NodeKind::RedundantGroup, children, 0, lines.offset(group->location.begin) + 1);
     }
 
     void binding(AstLocal* local)
@@ -680,7 +707,7 @@ private:
         AstExprGroup* group = expression->as<AstExprGroup>();
 
         if (group && !group->expr->is<AstExprIfElse>())
-            add(NodeKind::RedundantGroup, [&] { condition(group->expr); });
+            redundantGroup(group, [&] { condition(group->expr); });
         else
             expression->visit(this);
     }

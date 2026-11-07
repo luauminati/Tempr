@@ -42,7 +42,7 @@ impl<'s> Layout<'s> {
                 has_comment |= layout.position > position;
             });
 
-            let is_multiline_string = self.kind(child) == NodeKind::Atom
+            let is_multiline_string = self.kind(child) == NodeKind::String
                 && self.document.node(document).can_break;
 
             items.push(Item {
