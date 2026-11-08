@@ -54,6 +54,19 @@ fn spaces_stay_only_between_tokens_that_would_merge() {
 }
 
 #[test]
+fn tables_lose_their_last_separator() {
+    assert_minifies(&[
+        ("return { a, b, }", "return{a,b}"),
+        ("return { a; [1] = b; }", "return{a;[1]=b}"),
+        ("type A = { a: b, c: d, }", "type A={a:b,c:d}"),
+        (
+            "return { function() a(); b() end; c }",
+            "return{function()a();b()end;c}",
+        ),
+    ]);
+}
+
+#[test]
 fn comments_are_removed_and_shebangs_stay() {
     assert_minifies(&[
         ("--!strict\nlocal a --[[ b ]] = 1 -- c", "local a=1"),

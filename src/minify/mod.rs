@@ -38,6 +38,8 @@ impl<'s> Minifier<'s> {
     }
 
     fn remaining_tokens(mut self) -> impl Iterator<Item = &'s Token<'s>> {
+        self.remove_trailing_separators();
+
         for index in 0..self.syntax.nodes.len() {
             self.minify_node(index);
         }
@@ -47,6 +49,16 @@ impl<'s> Minifier<'s> {
             .iter()
             .zip(self.is_removed)
             .filter_map(|(token, is_removed)| (!is_removed).then_some(token))
+    }
+
+    fn remove_trailing_separators(&mut self) {
+        for index in 0..self.syntax.tokens.len() {
+            if matches!(self.text(index), "," | ";")
+                && self.text_after(index) == "}"
+            {
+                self.is_removed[index] = true;
+            }
+        }
     }
 
     fn minify_node(&mut self, index: usize) {
@@ -112,6 +124,13 @@ impl<'s> Minifier<'s> {
 
     fn text(&self, token: usize) -> &'s str {
         &self.syntax.tokens[token].text
+    }
+
+    fn text_after(&self, token: usize) -> &'s str {
+        self.syntax.tokens[token + 1..]
+            .iter()
+            .find(|token| !token.is_comment())
+            .map_or("", |token| &token.text)
     }
 
     fn token_before(&self, offset: u32) -> Option<usize> {
