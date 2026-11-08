@@ -37,6 +37,26 @@ fn other_calls_keep_their_parentheses() {
 }
 
 #[test]
+fn semicolons_stay_only_before_a_possible_call() {
+    assert_minifies(&[
+        ("a = 1; b = 2;", "a=1 b=2"),
+        ("a();b();return;", "a()b()return"),
+        ("a = b;(c or d)()", "a=b;(c or d)()"),
+        ("a();-- comment\n(c or d)()", "a();(c or d)()"),
+        ("a = 1 + -b.c;(c or d)()", "a=1+-b.c;(c or d)()"),
+        ("repeat until a;(c or d)()", "repeat until a;(c or d)()"),
+        ("a = 1;(c or d)()", "a=1(c or d)()"),
+        ("a = nil;(c or d)()", "a=nil(c or d)()"),
+        ("a = 'b';(c or d)()", "a=\"b\"(c or d)()"),
+        ("a = {};(c or d)()", "a={}(c or d)()"),
+        ("a = b :: T;(c or d)()", "a=b::T(c or d)()"),
+        ("local a;(c or d)()", "local a(c or d)()"),
+        ("local a: T;(c or d)()", "local a:T(c or d)()"),
+        ("do end;(c or d)()", "do end(c or d)()"),
+    ]);
+}
+
+#[test]
 fn spaces_stay_only_between_tokens_that_would_merge() {
     assert_minifies(&[
         ("local a = 1 .. 2", "local a=1 ..2"),
@@ -61,7 +81,7 @@ fn tables_lose_their_last_separator() {
         ("type A = { a: b, c: d, }", "type A={a:b,c:d}"),
         (
             "return { function() a(); b() end; c }",
-            "return{function()a();b()end;c}",
+            "return{function()a()b()end;c}",
         ),
     ]);
 }

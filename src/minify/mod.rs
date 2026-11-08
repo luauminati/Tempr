@@ -72,6 +72,9 @@ impl<'s> Minifier<'s> {
             (NodeKind::Call, "(") if self.takes_bare_argument(index) => {
                 self.remove_pair(token);
             }
+            (_, ";") if !self.needs_semicolon(index, token) => {
+                self.is_removed[token] = true;
+            }
             _ => {}
         }
     }
@@ -100,6 +103,33 @@ impl<'s> Minifier<'s> {
             self.node(self.unwrapped(argument)).kind,
             NodeKind::Table | NodeKind::String
         )
+    }
+
+    fn needs_semicolon(&self, statement: usize, semicolon: usize) -> bool {
+        self.text_after(semicolon) == "(" && self.ends_with_callable(statement)
+    }
+
+    fn ends_with_callable(&self, index: usize) -> bool {
+        match self.node(index).kind {
+            NodeKind::Name
+            | NodeKind::Group
+            | NodeKind::Field
+            | NodeKind::Index
+            | NodeKind::Call
+            | NodeKind::Instantiate => true,
+            NodeKind::Repeat
+            | NodeKind::Local
+            | NodeKind::Assignment
+            | NodeKind::CallStatement
+            | NodeKind::RedundantGroup
+            | NodeKind::Unary
+            | NodeKind::Binary
+            | NodeKind::Conditional => self
+                .children(index)
+                .last()
+                .is_some_and(|last| self.ends_with_callable(last)),
+            _ => false,
+        }
     }
 
     fn node(&self, index: usize) -> &'s Node {
