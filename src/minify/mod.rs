@@ -1,3 +1,4 @@
+mod strings;
 mod tokens;
 
 use crate::{
@@ -6,6 +7,8 @@ use crate::{
 };
 use std::iter;
 use tokens::must_separate;
+
+pub use strings::shorten;
 
 pub fn render(syntax: &Syntax<'_>) -> String {
     let mut output = String::with_capacity(syntax.source.len());

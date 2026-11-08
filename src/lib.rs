@@ -77,9 +77,9 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
 
 pub fn minify(source: &str) -> Result<String, Error> {
     rewrite(source, |code| {
-        let syntax = Syntax::parse(code, literals::normalize)?;
+        let syntax = Syntax::parse(code, minify::shorten)?;
         let minified = minify::render(&syntax);
-        let result = Syntax::parse(&minified, literals::normalize)
+        let result = Syntax::parse(&minified, minify::shorten)
             .map_err(|_| Error::ChangedSyntax)?;
 
         if result.is_same_program(&syntax) {

@@ -13,7 +13,7 @@ fn calls_lose_the_parentheses_of_a_string_or_table() {
         ("print('hi')", "print\"hi\""),
         ("print({})", "print{}"),
         ("print(((\"hi\")))", "print\"hi\""),
-        ("print([[a]]).b('c'):d({ 1 })", "print[[a]].b\"c\":d{1}"),
+        ("print([[a]]).b('c'):d({ 1 })", "print\"a\".b\"c\":d{1}"),
         ("print( -- comment\n'hi')", "print\"hi\""),
         ("f<<number>>('x')", "f<<number>>\"x\""),
         ("return (a or b)('x')", "return(a or b)\"x\""),
@@ -61,7 +61,7 @@ fn spaces_stay_only_between_tokens_that_would_merge() {
     assert_minifies(&[
         ("local a = 1 .. 2", "local a=1 ..2"),
         ("return a .. ...", "return a.. ..."),
-        ("return a .. 0.5", "return a..0.5"),
+        ("return a .. 0.5", "return a.. .5"),
         ("return - -a - -b", "return- -a- -b"),
         (
             "return a[ [[b\\c\\d\\e\\f]] ]",
