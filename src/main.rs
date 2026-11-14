@@ -28,18 +28,22 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
             print!("{}", arguments::HELP);
             return Ok(ExitCode::SUCCESS);
         }
-        Command::Format(request) => request,
+        Command::Rewrite(request) => request,
     };
 
     let source = read(&request.input)?;
-    let formatted = tempr::format(&source, request.options)
-        .map_err(|error| format!("{}: {error}", request.input))?;
+    let result = if request.is_minify {
+        tempr::minify(&source)
+    } else {
+        tempr::format(&source, request.options)
+    }
+    .map_err(|error| format!("{}: {error}", request.input))?;
 
     if request.is_check {
-        return Ok(ExitCode::from(u8::from(source != formatted)));
+        return Ok(ExitCode::from(u8::from(source != result)));
     }
 
-    write(&output_path(&request), &formatted)?;
+    write(&output_path(&request), &result)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -48,7 +52,11 @@ fn output_path(request: &Request) -> String {
         Some(output) => output.clone(),
         None if request.input == STANDARD_STREAM => request.input.clone(),
         None => Path::new(&request.input)
-            .with_extension("formatted.luau")
+            .with_extension(if request.is_minify {
+                "minified.luau"
+            } else {
+                "formatted.luau"
+            })
             .to_string_lossy()
             .into_owned(),
     }

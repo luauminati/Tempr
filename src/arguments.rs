@@ -4,10 +4,11 @@ pub const HELP: &str = "\
 tempr INPUT [-o OUTPUT]
 
 INPUT and OUTPUT may be '-' for standard input and output. OUTPUT defaults to
-INPUT with the extension .formatted.luau.
+INPUT with the extension .formatted.luau, or .minified.luau with --minify.
 
   -o, --output PATH   Where to write the result
-  --check             Exit with 1 if INPUT is not formatted, and write nothing
+  --minify            Make INPUT as short as possible instead of formatting it
+  --check             Exit with 1 if INPUT would change, and write nothing
   --indent-type TYPE  spaces or tabs (default spaces)
   --indent-width N    Columns per level (default 2)
   --column-width N    Wrapping width (default 80)
@@ -16,13 +17,14 @@ INPUT with the extension .formatted.luau.
 
 pub enum Command {
     Help,
-    Format(Request),
+    Rewrite(Request),
 }
 
 pub struct Request {
     pub input: String,
     pub output: Option<String>,
     pub is_check: bool,
+    pub is_minify: bool,
     pub options: Options,
 }
 
@@ -32,6 +34,7 @@ pub fn parse(
     let mut input = None;
     let mut output = None;
     let mut is_check = false;
+    let mut is_minify = false;
     let mut options = Options::default();
 
     while let Some(argument) = arguments.next() {
@@ -44,6 +47,7 @@ pub fn parse(
         match argument.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
             "--check" => is_check = true,
+            "--minify" => is_minify = true,
             "-o" | "--output" => output = Some(value()?),
             "--indent-type" => options.indent_style = style(&value()?)?,
             "--indent-width" => options.indent_width = number(&value()?)?,
@@ -56,10 +60,11 @@ pub fn parse(
         }
     }
 
-    Ok(Command::Format(Request {
+    Ok(Command::Rewrite(Request {
         input: input.ok_or("expected an input")?,
         output,
         is_check,
+        is_minify,
         options,
     }))
 }

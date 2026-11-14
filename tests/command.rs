@@ -27,6 +27,14 @@ fn standard_streams_are_formatted() {
 }
 
 #[test]
+fn minify_replaces_formatting() {
+    let result = run(&["-", "--minify"], "print( 'hi' ) -- greet");
+
+    assert_eq!(result.stdout, b"print\"hi\"");
+    assert_eq!(result.status.code(), Some(0));
+}
+
+#[test]
 fn check_reports_through_the_exit_code() {
     assert_eq!(run(&["-", "--check"], "return 1\n").status.code(), Some(0));
     assert_eq!(run(&["-", "--check"], "return  1").status.code(), Some(1));
