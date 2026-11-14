@@ -12,6 +12,7 @@ fn calls_lose_the_parentheses_of_a_string_or_table() {
     assert_minifies(&[
         ("print('hi')", "print\"hi\""),
         ("print({})", "print{}"),
+        ("print(`hi`)", "print\"hi\""),
         ("print(((\"hi\")))", "print\"hi\""),
         ("print([[a]]).b('c'):d({ 1 })", "print\"a\".b\"c\":d{1}"),
         ("print( -- comment\n'hi')", "print\"hi\""),

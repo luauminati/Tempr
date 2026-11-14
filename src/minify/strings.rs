@@ -2,7 +2,7 @@ use std::{borrow::Cow, iter::Peekable, str::Chars};
 
 pub fn shorten(token: &str) -> Cow<'_, str> {
     match token.as_bytes() {
-        [b'"' | b'\'', ..] => {
+        [b'"' | b'\'', ..] | [b'`', .., b'`'] => {
             let content = unescape(&token[1..token.len() - 1]);
             Cow::Owned(shortest_string(&content))
         }
@@ -204,6 +204,7 @@ mod tests {
             (r#""a\\b\\c\\d\\e\\f""#, r"[[a\b\c\d\e\f]]"),
             (r#""\\\\\\\\\\]""#, r"[=[\\\\\]]=]"),
             (r#""\n\\\\\\\\\\\\""#, "[[\n\n\\\\\\\\\\\\]]"),
+            ("`\\{plain\\}`", "\"{plain}\""),
             ("\"\"", "\"\""),
         ] {
             assert_eq!(shorten(source), expected);
