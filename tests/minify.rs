@@ -90,7 +90,10 @@ fn tables_lose_their_last_separator() {
 #[test]
 fn comments_are_removed_and_shebangs_stay() {
     assert_minifies(&[
-        ("--!strict\nlocal a --[[ b ]] = 1 -- c", "local a=1"),
+        (
+            "--!strict\nlocal a --[[ b ]] = 1 -- c",
+            "--!strict\nlocal a=1",
+        ),
         ("-- only a comment", ""),
         ("#!/bin/luau\r\nreturn  1", "#!/bin/luau\nreturn 1"),
     ]);
