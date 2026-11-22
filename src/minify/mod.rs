@@ -20,11 +20,6 @@ pub fn render(syntax: &Syntax<'_>) -> String {
         }
         output.push_str(&token.text);
         previous = &token.text;
-
-        if token.is_comment() {
-            output.push('\n');
-            previous = "";
-        }
     }
 
     output
@@ -41,11 +36,7 @@ impl<'s> Minifier<'s> {
         Self {
             syntax,
             closing_parentheses: closing_parentheses(&syntax.tokens),
-            is_removed: syntax
-                .tokens
-                .iter()
-                .map(|token| token.is_comment() && !is_directive(token))
-                .collect(),
+            is_removed: syntax.tokens.iter().map(Token::is_comment).collect(),
         }
     }
 
@@ -181,10 +172,6 @@ impl<'s> Minifier<'s> {
             .partition_point(|token| token.start < offset as usize)
             .checked_sub(1)
     }
-}
-
-fn is_directive(token: &Token<'_>) -> bool {
-    token.text.starts_with("--!")
 }
 
 fn closing_parentheses(tokens: &[Token<'_>]) -> Vec<usize> {
