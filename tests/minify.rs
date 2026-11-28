@@ -1,7 +1,16 @@
-use tempr::{Error, minify};
+use tempr::{Error, MinifyOptions, minify};
+
+const RENAME_LOCALS: MinifyOptions = MinifyOptions {
+    rename_locals: true,
+};
 
 fn assert_minifies(cases: &[(&str, &str)]) {
+    assert_minifies_with(MinifyOptions::default(), cases);
+}
+
+fn assert_minifies_with(options: MinifyOptions, cases: &[(&str, &str)]) {
     for (source, expected) in cases {
+        let minify = |source| minify(source, options);
         assert_eq!(minify(source).as_deref(), Ok(*expected), "{source}");
         assert_eq!(minify(expected).as_deref(), Ok(*expected), "{expected}");
     }
@@ -116,9 +125,103 @@ fn parentheses_stay_only_where_they_matter() {
 }
 
 #[test]
+fn locals_get_short_names() {
+    assert_minifies_with(
+        RENAME_LOCALS,
+        &[
+            (
+                "local first = second return first",
+                "local a=second return a",
+            ),
+            (
+                "local function f(x, ...) return f(x, ...) end",
+                "local function a(b,...)return a(b,...)end",
+            ),
+            (
+                "for index = 1, 2 do print(index) end",
+                "for a=1,2 do print(a)end",
+            ),
+            (
+                "for key, value in t do print(value, key) end",
+                "for a,b in t do print(b,a)end",
+            ),
+            (
+                "repeat local done = f() until done",
+                "repeat local a=f()until a",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn locals_share_names_unless_both_are_used() {
+    assert_minifies_with(
+        RENAME_LOCALS,
+        &[
+            (
+                "local x = 1 local y = x return y",
+                "local a=1 local a=a return a",
+            ),
+            (
+                "local x = 1 local y = x return x + y",
+                "local a=1 local b=a return a+b",
+            ),
+            (
+                "local x = 1 do local y = 2 f(y) end return x",
+                "local a=1 do local a=2 f(a)end return a",
+            ),
+            (
+                "local x = 1 do local y = 2 f(x) end return x",
+                "local a=1 do local b=2 f(a)end return a",
+            ),
+            (
+                "do local x local y = function() local z return x end end",
+                "do local a local a=function()local b return a end end",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn some_names_stay() {
+    assert_minifies_with(
+        RENAME_LOCALS,
+        &[
+            ("local x = a return b(x)", "local c=a return b(c)"),
+            ("local x = {} x.y = x['z']", "local a={}a.y=a[\"z\"]"),
+            (
+                "local x = {} function x:y() return self, x end",
+                "local a={}function a:y()return self,a end",
+            ),
+            (
+                "export local x = 1 local y = x",
+                "export local x=1 local a=x",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn types_follow_renamed_modules() {
+    assert_minifies_with(
+        RENAME_LOCALS,
+        &[
+            (
+                "local Module = require(m) local x: Module.Type = Module.x",
+                "local a=require(m)local a:a.Type=a.x",
+            ),
+            (
+                "local x = 1 type T = typeof(x)",
+                "local a=1 type T=typeof(a)",
+            ),
+        ],
+    );
+}
+
+#[test]
 fn syntax_errors_have_positions() {
     assert!(matches!(
-        minify("#!/bin/luau\nlocal ="),
+        minify("#!/bin/luau\nlocal =", MinifyOptions::default()),
         Err(Error::Syntax {
             line: 2,
             column: 7,

@@ -35,6 +35,14 @@ fn minify_replaces_formatting() {
 }
 
 #[test]
+fn minify_options_shorten_names() {
+    let options = ["-", "--minify", "--rename-locals"];
+    let result = run(&options, "local text = 1 print(text)");
+
+    assert_eq!(result.stdout, b"local a=1 print(a)");
+}
+
+#[test]
 fn check_reports_through_the_exit_code() {
     assert_eq!(run(&["-", "--check"], "return 1\n").status.code(), Some(0));
     assert_eq!(run(&["-", "--check"], "return  1").status.code(), Some(1));
@@ -75,6 +83,7 @@ fn invalid_command_lines_are_reported() {
         &["-", "--indent-width", "x"],
         &["-", "--output"],
         &["-", "--unknown"],
+        &["-", "--rename-locals"],
         &["-", "-"],
         &[],
     ] {

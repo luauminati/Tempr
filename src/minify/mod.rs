@@ -1,8 +1,9 @@
+mod names;
 mod strings;
 mod tokens;
 
 use crate::{
-    Error,
+    Error, MinifyOptions,
     parser::{Node, NodeKind},
     syntax::{Syntax, Token},
 };
@@ -11,9 +12,12 @@ use tokens::must_separate;
 
 pub use strings::shorten as shorten_literal;
 
-pub fn minify(code: &str) -> Result<String, Error> {
+pub fn minify(code: &str, options: MinifyOptions) -> Result<String, Error> {
     let mut syntax = Syntax::for_minifying(code)?;
 
+    if options.rename_locals {
+        names::shorten(&mut syntax);
+    }
     find_redundant_groups(&mut syntax.nodes);
 
     render_checked(&syntax)

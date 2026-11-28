@@ -1,21 +1,38 @@
 use crate::{
     Error, literals, minify,
-    parser::{Node, NodeKind, Parsed, RawToken, TokenKind},
+    parser::{Detail, NONE, Node, NodeKind, Parsed, RawToken, TokenKind},
 };
 use std::{
     borrow::Cow,
+    collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
 };
 
 pub struct Token<'a> {
     pub text: Cow<'a, str>,
     pub kind: TokenKind,
+    pub binding: Binding,
     pub start: usize,
     pub starts_line: bool,
     pub follows_blank_line: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Binding {
+    None,
+    /// Also an exported local, whose name other files use.
+    Global,
+    Local(usize),
+}
+
 impl Token<'_> {
+    pub fn local(&self) -> Option<usize> {
+        match self.binding {
+            Binding::Local(local) => Some(local),
+            _ => None,
+        }
+    }
+
     pub fn is_comment(&self) -> bool {
         self.kind != TokenKind::Code
     }
@@ -26,32 +43,42 @@ impl Token<'_> {
     }
 }
 
+pub struct Local {
+    pub visible_from: usize,
+    pub visible_until: usize,
+}
+
 pub struct Syntax<'a> {
     pub source: &'a str,
     pub tokens: Vec<Token<'a>>,
     pub nodes: Vec<Node>,
+    pub locals: Vec<Local>,
 }
 
 impl<'a> Syntax<'a> {
     pub fn for_formatting(source: &'a str) -> Result<Self, Error> {
-        Self::parse(source, literals::normalize)
+        Self::parse(source, Detail::Syntax, literals::normalize)
     }
 
     pub fn for_minifying(source: &'a str) -> Result<Self, Error> {
-        Self::parse(source, minify::shorten_literal)
+        Self::parse(source, Detail::Scopes, minify::shorten_literal)
     }
 
     fn parse(
         source: &'a str,
+        detail: Detail,
         spell_literal: fn(&str) -> Cow<'_, str>,
     ) -> Result<Self, Error> {
         reject_nul(source)?;
-        let parsed = Parsed::new(source)?;
+        let parsed = Parsed::new(source, detail)?;
+        let mut tokens = read_tokens(source, parsed.tokens(), spell_literal);
+        bind_names(&mut tokens, &parsed);
 
         Ok(Self {
             source,
-            tokens: read_tokens(source, parsed.tokens(), spell_literal),
+            tokens,
             nodes: parsed.nodes().to_vec(),
+            locals: read_locals(&parsed),
         })
     }
 
@@ -86,11 +113,21 @@ impl<'a> Syntax<'a> {
             })
     }
 
-    fn significant_tokens(&self) -> impl Iterator<Item = &str> {
+    /// Locals count as the same if their first uses are at the same place,
+    /// whatever their names are.
+    fn significant_tokens(&self) -> impl Iterator<Item = Word<'_>> {
+        let mut numbers = HashMap::new();
+
         self.tokens
             .iter()
             .filter(|token| token.is_significant())
-            .map(|token| &*token.text)
+            .map(move |token| match token.binding {
+                Binding::Local(local) => {
+                    let next = numbers.len();
+                    Word::Local(*numbers.entry(local).or_insert(next))
+                }
+                _ => Word::Text(&token.text),
+            })
     }
 
     fn comments_hash(&self) -> u64 {
@@ -104,6 +141,12 @@ impl<'a> Syntax<'a> {
             })
             .fold(0, u64::wrapping_add)
     }
+}
+
+#[derive(PartialEq, Eq)]
+enum Word<'a> {
+    Text(&'a str),
+    Local(usize),
 }
 
 fn read_tokens<'a>(
@@ -130,10 +173,37 @@ fn read_tokens<'a>(
                     TokenKind::BlockComment => Cow::Borrowed(text),
                 },
                 kind: token.kind,
+                binding: Binding::None,
                 start,
                 starts_line: newlines.next().is_some() || is_first,
                 follows_blank_line: newlines.next().is_some(),
             }
+        })
+        .collect()
+}
+
+fn bind_names(tokens: &mut [Token<'_>], parsed: &Parsed) {
+    for name in parsed.names() {
+        let offset = name.offset as usize;
+
+        if let Ok(index) =
+            tokens.binary_search_by_key(&offset, |token| token.start)
+        {
+            tokens[index].binding = match name.local {
+                NONE => Binding::Global,
+                local => Binding::Local(local as usize),
+            };
+        }
+    }
+}
+
+fn read_locals(parsed: &Parsed) -> Vec<Local> {
+    parsed
+        .locals()
+        .iter()
+        .map(|local| Local {
+            visible_from: local.visible_from as usize,
+            visible_until: local.visible_until as usize,
         })
         .collect()
 }

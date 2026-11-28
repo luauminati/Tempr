@@ -75,8 +75,25 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
     })
 }
 
-pub fn minify(source: &str) -> Result<String, Error> {
-    rewrite(source, minify::minify)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MinifyOptions {
+    pub rename_locals: bool,
+}
+
+/// Makes source as short as possible, or fails if it does not parse.
+///
+/// ```
+/// use tempr::{MinifyOptions, minify};
+///
+/// let options = MinifyOptions {
+///     rename_locals: true,
+/// };
+/// let source = "local text = [[hi]]; print( text )";
+/// assert_eq!(minify(source, options)?, "local a=\"hi\"print(a)");
+/// # Ok::<(), tempr::Error>(())
+/// ```
+pub fn minify(source: &str, options: MinifyOptions) -> Result<String, Error> {
+    rewrite(source, |code| minify::minify(code, options))
 }
 
 fn rewrite(

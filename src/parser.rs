@@ -108,30 +108,63 @@ pub struct Node {
 }
 
 #[repr(C)]
+pub struct RawLocal {
+    pub visible_from: u32,
+    pub visible_until: u32,
+}
+
+#[repr(C)]
+pub struct RawName {
+    pub offset: u32,
+    pub local: u32,
+}
+
+pub const NONE: u32 = u32::MAX;
+
+#[repr(C)]
 struct RawParsed {
     tokens: *const RawToken,
     token_count: usize,
     nodes: *const Node,
     node_count: usize,
+    locals: *const RawLocal,
+    local_count: usize,
+    names: *const RawName,
+    name_count: usize,
     error: *const c_char,
     error_line: u32,
     error_column: u32,
 }
 
 unsafe extern "C" {
-    fn tempr_parse(source: *const c_char, size: usize) -> *const RawParsed;
+    fn tempr_parse(
+        source: *const c_char,
+        size: usize,
+        has_scopes: bool,
+    ) -> *const RawParsed;
 
     fn tempr_free(parsed: *const RawParsed);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    Syntax,
+    Scopes,
 }
 
 pub struct Parsed(NonNull<RawParsed>);
 
 impl Parsed {
-    pub fn new(source: &str) -> Result<Self, Error> {
+    pub fn new(source: &str, detail: Detail) -> Result<Self, Error> {
         // SAFETY: the shim reads exactly source.len() bytes, keeps no
         // pointer to them and returns null or a result this value owns.
-        let parsed =
-            unsafe { tempr_parse(source.as_ptr().cast(), source.len()) };
+        let parsed = unsafe {
+            tempr_parse(
+                source.as_ptr().cast(),
+                source.len(),
+                detail == Detail::Scopes,
+            )
+        };
         let parsed = NonNull::new(parsed.cast_mut())
             .map(Self)
             .ok_or(Error::ParserFailure)?;
@@ -152,6 +185,18 @@ impl Parsed {
         let raw = self.raw();
         // SAFETY: the shim filled this array and keeps it until the drop.
         unsafe { array(raw.nodes, raw.node_count) }
+    }
+
+    pub fn locals(&self) -> &[RawLocal] {
+        let raw = self.raw();
+        // SAFETY: the shim filled this array and keeps it until the drop.
+        unsafe { array(raw.locals, raw.local_count) }
+    }
+
+    pub fn names(&self) -> &[RawName] {
+        let raw = self.raw();
+        // SAFETY: the shim filled this array and keeps it until the drop.
+        unsafe { array(raw.names, raw.name_count) }
     }
 
     fn error(&self) -> Option<Error> {

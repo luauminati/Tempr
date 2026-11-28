@@ -89,12 +89,30 @@ struct Node
     uint32_t offset;
 };
 
+constexpr uint32_t NO_LOCAL = UINT32_MAX;
+
+struct Local
+{
+    uint32_t visibleFrom;
+    uint32_t visibleUntil;
+};
+
+struct Name
+{
+    uint32_t offset;
+    uint32_t local;
+};
+
 struct Parsed
 {
     const Token* tokens = nullptr;
     size_t tokenCount = 0;
     const Node* nodes = nullptr;
     size_t nodeCount = 0;
+    const Local* locals = nullptr;
+    size_t localCount = 0;
+    const Name* names = nullptr;
+    size_t nameCount = 0;
 
     const char* error = nullptr;
     uint32_t errorLine = 0;

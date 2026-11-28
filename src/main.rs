@@ -33,7 +33,7 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
 
     let source = read(&request.input)?;
     let result = if request.is_minify {
-        tempr::minify(&source)
+        tempr::minify(&source, request.minify_options)
     } else {
         tempr::format(&source, request.options)
     }

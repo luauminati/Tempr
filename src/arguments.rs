@@ -1,4 +1,4 @@
-use tempr::{IndentStyle, Options};
+use tempr::{IndentStyle, MinifyOptions, Options};
 
 pub const HELP: &str = "\
 tempr INPUT [-o OUTPUT]
@@ -8,6 +8,7 @@ INPUT with the extension .formatted.luau, or .minified.luau with --minify.
 
   -o, --output PATH   Where to write the result
   --minify            Make INPUT as short as possible instead of formatting it
+  --rename-locals     With --minify, give locals short names
   --check             Exit with 1 if INPUT would change, and write nothing
   --indent-type TYPE  spaces or tabs (default spaces)
   --indent-width N    Columns per level (default 2)
@@ -26,6 +27,7 @@ pub struct Request {
     pub is_check: bool,
     pub is_minify: bool,
     pub options: Options,
+    pub minify_options: MinifyOptions,
 }
 
 pub fn parse(
@@ -36,6 +38,7 @@ pub fn parse(
     let mut is_check = false;
     let mut is_minify = false;
     let mut options = Options::default();
+    let mut minify_options = MinifyOptions::default();
 
     while let Some(argument) = arguments.next() {
         let mut value = || {
@@ -48,6 +51,7 @@ pub fn parse(
             "-h" | "--help" => return Ok(Command::Help),
             "--check" => is_check = true,
             "--minify" => is_minify = true,
+            "--rename-locals" => minify_options.rename_locals = true,
             "-o" | "--output" => output = Some(value()?),
             "--indent-type" => options.indent_style = style(&value()?)?,
             "--indent-width" => options.indent_width = number(&value()?)?,
@@ -60,12 +64,17 @@ pub fn parse(
         }
     }
 
+    if !is_minify && minify_options != MinifyOptions::default() {
+        return Err("--rename-locals needs --minify".to_owned());
+    }
+
     Ok(Command::Rewrite(Request {
         input: input.ok_or("expected an input")?,
         output,
         is_check,
         is_minify,
         options,
+        minify_options,
     }))
 }
 

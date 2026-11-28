@@ -1,5 +1,6 @@
 #include "lines.h"
 #include "nodes.h"
+#include "scopes.h"
 #include "syntax.h"
 
 #include "Luau/Common.h"
@@ -23,6 +24,7 @@ struct OwnedParsed : Parsed
 {
     std::vector<Token> tokenStorage;
     std::vector<Node> nodeStorage;
+    Scopes scopes;
     std::string errorStorage;
 };
 
@@ -68,7 +70,7 @@ std::vector<Token> readTokens(const char* source, size_t size, AstNameTable& nam
     return tokens;
 }
 
-std::unique_ptr<OwnedParsed> parse(const char* source, size_t size)
+std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScopes)
 {
     enableLuauFlags();
 
@@ -100,16 +102,27 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size)
     parsed->nodes = parsed->nodeStorage.data();
     parsed->nodeCount = parsed->nodeStorage.size();
 
+    if (hasScopes)
+    {
+        parsed->scopes = collectScopes(result.root, lines);
+        parsed->locals = parsed->scopes.locals.data();
+        parsed->localCount = parsed->scopes.locals.size();
+        parsed->names = parsed->scopes.names.data();
+        parsed->nameCount = parsed->scopes.names.size();
+    }
+
     return parsed;
 }
 
 } // namespace
 
-extern "C" const Parsed* tempr_parse(const char* source, size_t size)
+// Returns null if parsing threw, since no exception may cross the C boundary.
+// Free the result with tempr_free.
+extern "C" const Parsed* tempr_parse(const char* source, size_t size, bool hasScopes)
 {
     try
     {
-        return parse(source, size).release();
+        return parse(source, size, hasScopes).release();
     }
     catch (...)
     {
