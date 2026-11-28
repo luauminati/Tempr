@@ -97,6 +97,25 @@ fn comments_are_removed_and_shebangs_stay() {
 }
 
 #[test]
+fn parentheses_stay_only_where_they_matter() {
+    assert_minifies(&[
+        ("(a).b = (c.d).e", "a.b=c.d.e"),
+        ("(a)()", "a()"),
+        ("a = b;(c)()", "a=b c()"),
+        ("return (a()).b, (a())", "return a().b,(a())"),
+        ("return ((a()))", "return(a())"),
+        ("local a = (b())", "local a=b()"),
+        ("local a, c = (b())", "local a,c=(b())"),
+        ("a((b()), (b()))", "a(b(),(b()))"),
+        ("return { (a()), b = (a()) }", "return{a(),b=a()}"),
+        ("return { (a()), (a()) }", "return{a(),(a())}"),
+        ("for a in (b()) do end", "for a in(b())do end"),
+        ("return (...)", "return(...)"),
+        ("return ({}).a, ('a'):b()", "return({}).a,(\"a\"):b()"),
+    ]);
+}
+
+#[test]
 fn syntax_errors_have_positions() {
     assert!(matches!(
         minify("#!/bin/luau\nlocal ="),

@@ -61,9 +61,9 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
     }
 
     rewrite(source, |code| {
-        let syntax = Syntax::parse(code, literals::normalize)?;
+        let syntax = Syntax::for_formatting(code)?;
         let formatted = layout::render(&syntax, options, code.len());
-        let result = Syntax::parse(&formatted, literals::normalize)
+        let result = Syntax::for_formatting(&formatted)
             .map_err(|_| Error::ChangedSyntax)?;
 
         if result.is_same_program(&syntax) && result.has_same_comments(&syntax)
@@ -76,18 +76,7 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
 }
 
 pub fn minify(source: &str) -> Result<String, Error> {
-    rewrite(source, |code| {
-        let syntax = Syntax::parse(code, minify::shorten)?;
-        let minified = minify::render(&syntax);
-        let result = Syntax::parse(&minified, minify::shorten)
-            .map_err(|_| Error::ChangedSyntax)?;
-
-        if result.is_same_program(&syntax) {
-            Ok(minified)
-        } else {
-            Err(Error::ChangedSyntax)
-        }
-    })
+    rewrite(source, minify::minify)
 }
 
 fn rewrite(

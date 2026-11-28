@@ -2,15 +2,63 @@ mod strings;
 mod tokens;
 
 use crate::{
+    Error,
     parser::{Node, NodeKind},
     syntax::{Syntax, Token},
 };
 use std::iter;
 use tokens::must_separate;
 
-pub use strings::shorten;
+pub use strings::shorten as shorten_literal;
 
-pub fn render(syntax: &Syntax<'_>) -> String {
+pub fn minify(code: &str) -> Result<String, Error> {
+    let mut syntax = Syntax::for_minifying(code)?;
+
+    find_redundant_groups(&mut syntax.nodes);
+
+    render_checked(&syntax)
+}
+
+fn render_checked(syntax: &Syntax<'_>) -> Result<String, Error> {
+    let output = render(syntax);
+    let result =
+        Syntax::for_minifying(&output).map_err(|_| Error::ChangedSyntax)?;
+
+    if result.is_same_program(syntax) {
+        Ok(output)
+    } else {
+        Err(Error::ChangedSyntax)
+    }
+}
+
+fn find_redundant_groups(nodes: &mut [Node]) {
+    for index in 0..nodes.len() {
+        let node = &nodes[index];
+        let is_limiting = node.value != 0;
+
+        if node.kind == NodeKind::Group
+            && !is_limiting
+            && matches!(
+                nodes[unwrapped(nodes, index + 1)].kind,
+                NodeKind::Name
+                    | NodeKind::Field
+                    | NodeKind::Index
+                    | NodeKind::Call
+            )
+        {
+            nodes[index].kind = NodeKind::RedundantGroup;
+        }
+    }
+}
+
+fn unwrapped(nodes: &[Node], mut index: usize) -> usize {
+    while nodes[index].kind == NodeKind::RedundantGroup {
+        index += 1;
+    }
+    index
+}
+
+fn render(syntax: &Syntax<'_>) -> String {
     let mut output = String::with_capacity(syntax.source.len());
     let mut previous = "";
 
@@ -44,7 +92,12 @@ impl<'s> Minifier<'s> {
         self.remove_trailing_separators();
 
         for index in 0..self.syntax.nodes.len() {
-            self.minify_node(index);
+            self.remove_parentheses(index);
+        }
+        for index in 0..self.syntax.nodes.len() {
+            if self.node(index).kind.is_statement() {
+                self.separate_statement(index);
+            }
         }
 
         self.syntax
@@ -64,27 +117,20 @@ impl<'s> Minifier<'s> {
         }
     }
 
-    fn minify_node(&mut self, index: usize) {
-        let node = self.node(index);
-        let Some(token) = self.token_before(node.offset) else {
-            return;
+    fn remove_parentheses(&mut self, index: usize) {
+        let is_removable = match self.node(index).kind {
+            NodeKind::RedundantGroup => true,
+            NodeKind::Call => self.takes_bare_argument(index),
+            _ => false,
         };
 
-        match (node.kind, self.text(token)) {
-            (NodeKind::RedundantGroup, "(") => self.remove_pair(token),
-            (NodeKind::Call, "(") if self.takes_bare_argument(index) => {
-                self.remove_pair(token);
-            }
-            (_, ";") if !self.needs_semicolon(index, token) => {
-                self.is_removed[token] = true;
-            }
-            _ => {}
+        if is_removable
+            && let Some(token) = self.token_before(self.node(index).offset)
+            && self.text(token) == "("
+        {
+            self.is_removed[token] = true;
+            self.is_removed[self.closing_parentheses[token]] = true;
         }
-    }
-
-    fn remove_pair(&mut self, opening: usize) {
-        self.is_removed[opening] = true;
-        self.is_removed[self.closing_parentheses[opening]] = true;
     }
 
     /// Whether a call can go without parentheses, which Luau allows around a
@@ -103,13 +149,28 @@ impl<'s> Minifier<'s> {
         };
 
         matches!(
-            self.node(self.unwrapped(argument)).kind,
+            self.node(unwrapped(&self.syntax.nodes, argument)).kind,
             NodeKind::Table | NodeKind::String
         )
     }
 
-    fn needs_semicolon(&self, statement: usize, semicolon: usize) -> bool {
-        self.text_after(semicolon) == "(" && self.ends_with_callable(statement)
+    /// Keeps a semicolon only where the next statement would otherwise
+    /// call the end of this one:
+    ///
+    /// ```lua
+    /// local first = second;
+    /// (third or fourth)()
+    /// ```
+    fn separate_statement(&mut self, index: usize) {
+        let Some(last) = self.token_before(self.node(index).offset) else {
+            return;
+        };
+        let is_needed =
+            self.text_after(last) == "(" && self.ends_with_callable(index);
+
+        if self.text(last) == ";" && !is_needed {
+            self.is_removed[last] = true;
+        }
     }
 
     fn ends_with_callable(&self, index: usize) -> bool {
@@ -139,13 +200,6 @@ impl<'s> Minifier<'s> {
         &self.syntax.nodes[index]
     }
 
-    fn unwrapped(&self, mut index: usize) -> usize {
-        while self.node(index).kind == NodeKind::RedundantGroup {
-            index += 1;
-        }
-        index
-    }
-
     fn children(&self, index: usize) -> impl Iterator<Item = usize> {
         let end = self.node(index).end as usize;
         let within = move |child: &usize| *child < end;
@@ -160,17 +214,18 @@ impl<'s> Minifier<'s> {
     }
 
     fn text_after(&self, token: usize) -> &'s str {
-        self.syntax.tokens[token + 1..]
-            .iter()
-            .find(|token| !token.is_comment())
-            .map_or("", |token| &token.text)
+        (token + 1..self.is_removed.len())
+            .find(|next| !self.is_removed[*next])
+            .map_or("", |next| self.text(next))
     }
 
     fn token_before(&self, offset: u32) -> Option<usize> {
-        self.syntax
+        let end = self
+            .syntax
             .tokens
-            .partition_point(|token| token.start < offset as usize)
-            .checked_sub(1)
+            .partition_point(|token| token.start < offset as usize);
+
+        (0..end).rev().find(|token| !self.is_removed[*token])
     }
 }
 

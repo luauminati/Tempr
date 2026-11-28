@@ -199,7 +199,7 @@ public:
             [&]
             {
                 bindings(node->vars);
-                expressions(node->values);
+                values(node->values);
                 node->body->visit(this);
             }
         );
@@ -208,7 +208,7 @@ public:
 
     bool visit(AstStatReturn* node) override
     {
-        add(NodeKind::Return, [&] { expressions(node->list); });
+        add(NodeKind::Return, [&] { values(node->list); });
         return false;
     }
 
@@ -229,7 +229,7 @@ public:
             [&]
             {
                 bindings(node->vars);
-                expressions(node->values);
+                values(node->values, node->vars.size);
             }
         );
         return false;
@@ -242,7 +242,7 @@ public:
             [&]
             {
                 expressions(node->vars);
-                expressions(node->values);
+                values(node->values, node->vars.size);
             }
         );
         return false;
@@ -334,9 +334,14 @@ public:
     bool visit(AstExprGroup* node) override
     {
         if (isSelfContained(node->expr))
-            redundantGroup(node, [&] { node->expr->visit(this); });
+        {
+            if (node == lastValue)
+                lastValue = node->expr;
+
+            group(NodeKind::RedundantGroup, node, node->expr);
+        }
         else
-            add(NodeKind::Group, node->expr);
+            group(NodeKind::Group, node, node->expr, limitsValues(node));
 
         return false;
     }
@@ -371,7 +376,7 @@ public:
                 else
                     operand(node->func);
 
-                expressions(node->args);
+                values(node->args);
             },
             0,
             lines.offset(node->argLocation.begin)
@@ -415,6 +420,9 @@ public:
                     switch (item.kind)
                     {
                     case AstExprTable::Item::Kind::List:
+                        if (&item == node->items.end() - 1)
+                            lastValue = item.value;
+
                         item.value->visit(this);
                         break;
                     case AstExprTable::Item::Kind::Record:
@@ -474,7 +482,8 @@ public:
             {
                 operand(node->expr);
                 node->annotation->visit(this);
-            }
+            },
+            limitsValues(node)
         );
         return false;
     }
@@ -616,22 +625,19 @@ public:
 private:
     const LineTable& lines;
     std::vector<Node>& nodes;
-    uint32_t depth = 0;
+    const AstExpr* lastValue = nullptr;
 
     template<typename Children>
     void add(NodeKind kind, const Children& children, int32_t value = 0, uint32_t offset = 0)
     {
         size_t index = nodes.size();
-        bool isCounted = kind != NodeKind::RedundantGroup;
-        nodes.push_back({kind, 0, depth, value, offset});
-        depth += isCounted;
+        nodes.push_back({kind, 0, value, offset});
 
         if constexpr (std::is_invocable_v<Children>)
             children();
         else
             children->visit(this);
 
-        depth -= isCounted;
         nodes[index].end = uint32_t(nodes.size());
     }
 
@@ -648,9 +654,9 @@ private:
     }
 
     template<typename Children>
-    void redundantGroup(AstExprGroup* group, const Children& children)
+    void group(NodeKind kind, AstExprGroup* node, const Children& children, bool isLimiting = false)
     {
-        add(NodeKind::RedundantGroup, children, 0, lines.offset(group->location.begin) + 1);
+        add(kind, children, isLimiting, lines.offset(node->location.begin) + 1);
     }
 
     void binding(AstLocal* local)
@@ -679,10 +685,39 @@ private:
             expression->visit(this);
     }
 
+    void values(const AstArray<AstExpr*>& list, size_t targets = SIZE_MAX)
+    {
+        for (AstExpr* expression : list)
+        {
+            if (list.size < targets && expression == list.data[list.size - 1])
+                lastValue = expression;
+
+            expression->visit(this);
+        }
+    }
+
+    bool limitsValues(AstExpr* expression) const
+    {
+        if (expression != lastValue)
+            return false;
+
+        AstExpr* content = expression;
+
+        while (true)
+        {
+            if (AstExprGroup* group = content->as<AstExprGroup>())
+                content = group->expr;
+            else if (AstExprTypeAssertion* cast = content->as<AstExprTypeAssertion>())
+                content = cast->expr;
+            else
+                return isAny<AstExprCall, AstExprVarargs>(content);
+        }
+    }
+
     void operand(AstExpr* expression)
     {
-        if (AstExprGroup* group = expression->as<AstExprGroup>())
-            add(NodeKind::Group, group->expr);
+        if (AstExprGroup* node = expression->as<AstExprGroup>())
+            group(NodeKind::Group, node, node->expr);
         else
             expression->visit(this);
     }
@@ -704,10 +739,10 @@ private:
 
     void condition(AstExpr* expression)
     {
-        AstExprGroup* group = expression->as<AstExprGroup>();
+        AstExprGroup* node = expression->as<AstExprGroup>();
 
-        if (group && !group->expr->is<AstExprIfElse>())
-            redundantGroup(group, [&] { condition(group->expr); });
+        if (node && !node->expr->is<AstExprIfElse>())
+            group(NodeKind::RedundantGroup, node, [&] { condition(node->expr); });
         else
             expression->visit(this);
     }

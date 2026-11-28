@@ -26,7 +26,7 @@ pub struct RawToken {
     pub end: u32,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u32)]
 #[allow(dead_code, reason = "constructed by the shim")]
 pub enum NodeKind {
@@ -83,6 +83,12 @@ pub enum NodeKind {
     Verbatim,
 }
 
+impl NodeKind {
+    pub fn is_statement(self) -> bool {
+        (Self::Do..=Self::TypeFunction).contains(&self)
+    }
+}
+
 /// A syntax node. Nodes are in preorder: the ones after a node and before its
 /// end are its descendants, in the order of the source.
 #[derive(Clone)]
@@ -90,8 +96,8 @@ pub enum NodeKind {
 pub struct Node {
     pub kind: NodeKind,
     pub end: u32,
-    pub depth: u32,
     /// Binary: the precedence, negative if right associative.
+    /// Group and Cast: whether it limits a call or vararg to one value.
     /// String and TypeSingleton: a hash of the string they stand for.
     /// TypeReference: whether it has a parameter list.
     pub value: i32,
@@ -122,6 +128,8 @@ pub struct Parsed(NonNull<RawParsed>);
 
 impl Parsed {
     pub fn new(source: &str) -> Result<Self, Error> {
+        // SAFETY: the shim reads exactly source.len() bytes, keeps no
+        // pointer to them and returns null or a result this value owns.
         let parsed =
             unsafe { tempr_parse(source.as_ptr().cast(), source.len()) };
         let parsed = NonNull::new(parsed.cast_mut())

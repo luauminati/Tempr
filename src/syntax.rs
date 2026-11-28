@@ -1,5 +1,5 @@
 use crate::{
-    Error,
+    Error, literals, minify,
     parser::{Node, NodeKind, Parsed, RawToken, TokenKind},
 };
 use std::{
@@ -33,7 +33,15 @@ pub struct Syntax<'a> {
 }
 
 impl<'a> Syntax<'a> {
-    pub fn parse(
+    pub fn for_formatting(source: &'a str) -> Result<Self, Error> {
+        Self::parse(source, literals::normalize)
+    }
+
+    pub fn for_minifying(source: &'a str) -> Result<Self, Error> {
+        Self::parse(source, minify::shorten_literal)
+    }
+
+    fn parse(
         source: &'a str,
         spell_literal: fn(&str) -> Cow<'_, str>,
     ) -> Result<Self, Error> {
@@ -56,11 +64,26 @@ impl<'a> Syntax<'a> {
         self.comments_hash() == other.comments_hash()
     }
 
-    fn significant_nodes(&self) -> impl Iterator<Item = (NodeKind, u32, i32)> {
+    fn significant_nodes(&self) -> impl Iterator<Item = (NodeKind, i32, u32)> {
+        let is_significant =
+            |node: &Node| node.kind != NodeKind::RedundantGroup;
+        let mut counts = Vec::with_capacity(self.nodes.len() + 1);
+        let mut count = 0;
+
+        for node in &self.nodes {
+            counts.push(count);
+            count += u32::from(is_significant(node));
+        }
+        counts.push(count);
+
         self.nodes
             .iter()
-            .filter(|node| node.kind != NodeKind::RedundantGroup)
-            .map(|node| (node.kind, node.depth, node.value))
+            .enumerate()
+            .filter(move |(_, node)| is_significant(node))
+            .map(move |(index, node)| {
+                let size = counts[node.end as usize] - counts[index];
+                (node.kind, node.value, size)
+            })
     }
 
     fn significant_tokens(&self) -> impl Iterator<Item = &str> {
