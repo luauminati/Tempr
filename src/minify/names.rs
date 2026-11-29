@@ -10,7 +10,8 @@ const FIRST_CHARACTERS: &[u8] =
 const OTHER_CHARACTERS: &[u8] =
     b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789";
 
-const SHORT_KEYWORDS: [&str; 7] = ["do", "if", "in", "or", "and", "end", "for"];
+const SHORT_KEYWORDS: [&str; 9] =
+    ["do", "if", "in", "or", "and", "end", "for", "nil", "not"];
 
 pub fn shorten(syntax: &mut Syntax<'_>) {
     let choices = choose_names(syntax);
