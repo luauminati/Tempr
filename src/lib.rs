@@ -10,7 +10,7 @@ mod syntax;
 pub use error::Error;
 
 use std::{ops::RangeInclusive, panic, thread};
-use syntax::Syntax;
+use syntax::{Parentheses, Syntax};
 
 const INDENT_WIDTHS: RangeInclusive<u32> = 1..=16;
 const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
@@ -66,7 +66,8 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
         let result = Syntax::for_formatting(&formatted)
             .map_err(|_| Error::ChangedSyntax)?;
 
-        if result.is_same_program(&syntax) && result.has_same_comments(&syntax)
+        if result.is_same_program(&syntax, Parentheses::Meaningful)
+            && result.has_same_comments(&syntax)
         {
             Ok(formatted)
         } else {

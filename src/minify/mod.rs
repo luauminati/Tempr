@@ -6,7 +6,7 @@ mod types;
 use crate::{
     Error, MinifyOptions,
     parser::{Node, NodeKind},
-    syntax::{Syntax, Token},
+    syntax::{Parentheses, Syntax, Token},
 };
 use std::iter;
 use tokens::must_separate;
@@ -14,25 +14,37 @@ use tokens::must_separate;
 pub use strings::shorten as shorten_literal;
 
 pub fn minify(code: &str, options: MinifyOptions) -> Result<String, Error> {
+    if options.remove_types {
+        let mut syntax = Syntax::for_minifying(code)?;
+        types::remove(&mut syntax);
+
+        let untyped = render_checked(&syntax, Parentheses::All)?;
+        return minify_values(&untyped, options);
+    }
+
+    minify_values(code, options)
+}
+
+fn minify_values(code: &str, options: MinifyOptions) -> Result<String, Error> {
     let mut syntax = Syntax::for_minifying(code)?;
 
-    if options.remove_types {
-        types::remove(&mut syntax);
-    }
     if options.rename_locals {
         names::shorten(&mut syntax);
     }
     find_redundant_groups(&mut syntax.nodes);
 
-    render_checked(&syntax)
+    render_checked(&syntax, Parentheses::Meaningful)
 }
 
-fn render_checked(syntax: &Syntax<'_>) -> Result<String, Error> {
+fn render_checked(
+    syntax: &Syntax<'_>,
+    parentheses: Parentheses,
+) -> Result<String, Error> {
     let output = render(syntax);
     let result =
         Syntax::for_minifying(&output).map_err(|_| Error::ChangedSyntax)?;
 
-    if result.is_same_program(syntax) {
+    if result.is_same_program(syntax, parentheses) {
         Ok(output)
     } else {
         Err(Error::ChangedSyntax)

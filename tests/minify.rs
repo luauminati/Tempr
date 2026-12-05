@@ -245,6 +245,9 @@ fn types_are_removed() {
             ),
             ("return x:f<<A<B>>>{}, x:f<<T>>(y)", "return x:f{},x:f(y)"),
             ("return -x :: T + y :: T", "return-x+y"),
+            ("x = (nil :: any) :: T", "x=nil"),
+            ("return ({} :: T).x, ({} :: T)", "return({}).x,{}"),
+            ("return x and (-y :: T)", "return x and-y"),
         ],
     );
 }
@@ -256,6 +259,7 @@ fn removed_casts_keep_the_number_of_values() {
         &[
             ("return f() :: T", "return(f())"),
             ("return (f() :: T)", "return(f())"),
+            ("return (f()) :: T", "return(f())"),
             ("return ... :: T", "return(...)"),
             ("return f() :: T, 1", "return f(),1"),
             ("return f(g() :: T) :: T", "return(f((g())))"),
@@ -263,6 +267,8 @@ fn removed_casts_keep_the_number_of_values() {
             ("local x, y = f() :: T", "local x,y=(f())"),
             ("return { f() :: T, g() :: T }", "return{f(),(g())}"),
             ("return (f() :: T).x", "return f().x"),
+            ("return (f() :: any) :: T", "return(f())"),
+            ("return ((f()) :: any) :: T", "return(f())"),
         ],
     );
 }

@@ -65,6 +65,12 @@ pub struct TypeSpan {
     pub cast_start: Option<usize>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Parentheses {
+    Meaningful,
+    All,
+}
+
 pub struct Syntax<'a> {
     pub source: &'a str,
     pub tokens: Vec<Token<'a>>,
@@ -101,8 +107,13 @@ impl<'a> Syntax<'a> {
         })
     }
 
-    pub fn is_same_program(&self, other: &Self) -> bool {
-        self.significant_nodes().eq(other.significant_nodes())
+    pub fn is_same_program(
+        &self,
+        other: &Self,
+        parentheses: Parentheses,
+    ) -> bool {
+        self.significant_nodes(parentheses)
+            .eq(other.significant_nodes(parentheses))
             && self.significant_tokens().eq(other.significant_tokens())
     }
 
@@ -110,25 +121,34 @@ impl<'a> Syntax<'a> {
         self.comments_hash() == other.comments_hash()
     }
 
-    fn significant_nodes(&self) -> impl Iterator<Item = (NodeKind, i32, u32)> {
-        let is_significant =
-            |node: &Node| node.kind != NodeKind::RedundantGroup;
+    fn significant_nodes(
+        &self,
+        parentheses: Parentheses,
+    ) -> impl Iterator<Item = (NodeKind, i32, u32)> {
+        let significant = move |node: &Node| match (node.kind, parentheses) {
+            (NodeKind::RedundantGroup, Parentheses::Meaningful) => None,
+            (NodeKind::Group | NodeKind::RedundantGroup, Parentheses::All) => {
+                Some((NodeKind::Group, 0))
+            }
+            (kind, _) => Some((kind, node.value)),
+        };
+
         let mut counts = Vec::with_capacity(self.nodes.len() + 1);
         let mut count = 0;
 
         for node in &self.nodes {
             counts.push(count);
-            count += u32::from(is_significant(node));
+            count += u32::from(significant(node).is_some());
         }
         counts.push(count);
 
         self.nodes
             .iter()
             .enumerate()
-            .filter(move |(_, node)| is_significant(node))
-            .map(move |(index, node)| {
+            .filter_map(move |(index, node)| {
+                let (kind, value) = significant(node)?;
                 let size = counts[node.end as usize] - counts[index];
-                (node.kind, node.value, size)
+                Some((kind, value, size))
             })
     }
 
