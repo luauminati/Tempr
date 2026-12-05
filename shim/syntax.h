@@ -90,6 +90,7 @@ struct Node
 };
 
 constexpr uint32_t NO_LOCAL = UINT32_MAX;
+constexpr uint32_t NO_CAST = UINT32_MAX;
 
 struct Local
 {
@@ -103,6 +104,13 @@ struct Name
     uint32_t local;
 };
 
+struct TypeSpan
+{
+    uint32_t start;
+    uint32_t end;
+    uint32_t castStart;
+};
+
 struct Parsed
 {
     const Token* tokens = nullptr;
@@ -113,6 +121,8 @@ struct Parsed
     size_t localCount = 0;
     const Name* names = nullptr;
     size_t nameCount = 0;
+    const TypeSpan* types = nullptr;
+    size_t typeCount = 0;
 
     const char* error = nullptr;
     uint32_t errorLine = 0;

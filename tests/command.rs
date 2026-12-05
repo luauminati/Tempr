@@ -35,9 +35,9 @@ fn minify_replaces_formatting() {
 }
 
 #[test]
-fn minify_options_shorten_names() {
-    let options = ["-", "--minify", "--rename-locals"];
-    let result = run(&options, "local text = 1 print(text)");
+fn minify_options_remove_types_and_names() {
+    let options = ["-", "--minify", "--rename-locals", "--remove-types"];
+    let result = run(&options, "local text: string = 1 print(text)");
 
     assert_eq!(result.stdout, b"local a=1 print(a)");
 }

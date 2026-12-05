@@ -2,6 +2,7 @@
 #include "nodes.h"
 #include "scopes.h"
 #include "syntax.h"
+#include "types.h"
 
 #include "Luau/Common.h"
 #include "Luau/Lexer.h"
@@ -25,6 +26,7 @@ struct OwnedParsed : Parsed
     std::vector<Token> tokenStorage;
     std::vector<Node> nodeStorage;
     Scopes scopes;
+    std::vector<TypeSpan> typeStorage;
     std::string errorStorage;
 };
 
@@ -109,6 +111,10 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScop
         parsed->localCount = parsed->scopes.locals.size();
         parsed->names = parsed->scopes.names.data();
         parsed->nameCount = parsed->scopes.names.size();
+
+        parsed->typeStorage = collectTypes(result.root, lines);
+        parsed->types = parsed->typeStorage.data();
+        parsed->typeCount = parsed->typeStorage.size();
     }
 
     return parsed;

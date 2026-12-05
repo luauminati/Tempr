@@ -1,6 +1,7 @@
 mod names;
 mod strings;
 mod tokens;
+mod types;
 
 use crate::{
     Error, MinifyOptions,
@@ -15,6 +16,9 @@ pub use strings::shorten as shorten_literal;
 pub fn minify(code: &str, options: MinifyOptions) -> Result<String, Error> {
     let mut syntax = Syntax::for_minifying(code)?;
 
+    if options.remove_types {
+        types::remove(&mut syntax);
+    }
     if options.rename_locals {
         names::shorten(&mut syntax);
     }
@@ -63,36 +67,57 @@ fn unwrapped(nodes: &[Node], mut index: usize) -> usize {
 }
 
 fn render(syntax: &Syntax<'_>) -> String {
+    let edits = Minifier::new(syntax).edits();
     let mut output = String::with_capacity(syntax.source.len());
     let mut previous = "";
 
-    for token in Minifier::new(syntax).remaining_tokens() {
+    for (token, edit) in syntax.tokens.iter().zip(edits) {
+        if edit == Edit::Remove {
+            continue;
+        }
         if must_separate(previous, &token.text) {
             output.push(' ');
         }
         output.push_str(&token.text);
         previous = &token.text;
+
+        if edit == Edit::AddSemicolon {
+            output.push(';');
+            previous = ";";
+        }
     }
 
     output
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edit {
+    Keep,
+    Remove,
+    AddSemicolon,
+}
+
 struct Minifier<'s> {
     syntax: &'s Syntax<'s>,
     closing_parentheses: Vec<usize>,
-    is_removed: Vec<bool>,
+    edits: Vec<Edit>,
 }
 
 impl<'s> Minifier<'s> {
     fn new(syntax: &'s Syntax<'s>) -> Self {
+        let edit = |token: &Token<'_>| match token.is_comment() {
+            true => Edit::Remove,
+            false => Edit::Keep,
+        };
+
         Self {
             syntax,
             closing_parentheses: closing_parentheses(&syntax.tokens),
-            is_removed: syntax.tokens.iter().map(Token::is_comment).collect(),
+            edits: syntax.tokens.iter().map(edit).collect(),
         }
     }
 
-    fn remaining_tokens(mut self) -> impl Iterator<Item = &'s Token<'s>> {
+    fn edits(mut self) -> Vec<Edit> {
         self.remove_trailing_separators();
 
         for index in 0..self.syntax.nodes.len() {
@@ -104,11 +129,7 @@ impl<'s> Minifier<'s> {
             }
         }
 
-        self.syntax
-            .tokens
-            .iter()
-            .zip(self.is_removed)
-            .filter_map(|(token, is_removed)| (!is_removed).then_some(token))
+        self.edits
     }
 
     fn remove_trailing_separators(&mut self) {
@@ -116,7 +137,7 @@ impl<'s> Minifier<'s> {
             if matches!(self.text(index), "," | ";")
                 && self.text_after(index) == "}"
             {
-                self.is_removed[index] = true;
+                self.edits[index] = Edit::Remove;
             }
         }
     }
@@ -132,8 +153,8 @@ impl<'s> Minifier<'s> {
             && let Some(token) = self.token_before(self.node(index).offset)
             && self.text(token) == "("
         {
-            self.is_removed[token] = true;
-            self.is_removed[self.closing_parentheses[token]] = true;
+            self.edits[token] = Edit::Remove;
+            self.edits[self.closing_parentheses[token]] = Edit::Remove;
         }
     }
 
@@ -158,7 +179,7 @@ impl<'s> Minifier<'s> {
         )
     }
 
-    /// Keeps a semicolon only where the next statement would otherwise
+    /// Keeps or adds a semicolon only where the next statement would otherwise
     /// call the end of this one:
     ///
     /// ```lua
@@ -172,9 +193,11 @@ impl<'s> Minifier<'s> {
         let is_needed =
             self.text_after(last) == "(" && self.ends_with_callable(index);
 
-        if self.text(last) == ";" && !is_needed {
-            self.is_removed[last] = true;
-        }
+        self.edits[last] = match (self.text(last), is_needed) {
+            (";", false) => Edit::Remove,
+            (";", true) | (_, false) => Edit::Keep,
+            (_, true) => Edit::AddSemicolon,
+        };
     }
 
     fn ends_with_callable(&self, index: usize) -> bool {
@@ -218,8 +241,8 @@ impl<'s> Minifier<'s> {
     }
 
     fn text_after(&self, token: usize) -> &'s str {
-        (token + 1..self.is_removed.len())
-            .find(|next| !self.is_removed[*next])
+        (token + 1..self.edits.len())
+            .find(|next| self.edits[*next] != Edit::Remove)
             .map_or("", |next| self.text(next))
     }
 
@@ -229,7 +252,9 @@ impl<'s> Minifier<'s> {
             .tokens
             .partition_point(|token| token.start < offset as usize);
 
-        (0..end).rev().find(|token| !self.is_removed[*token])
+        (0..end)
+            .rev()
+            .find(|token| self.edits[*token] != Edit::Remove)
     }
 }
 

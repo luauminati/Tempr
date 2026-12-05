@@ -26,6 +26,17 @@ pub enum Binding {
 }
 
 impl Token<'_> {
+    pub fn inserted(text: &'static str, start: usize) -> Self {
+        Self {
+            text: Cow::Borrowed(text),
+            kind: TokenKind::Code,
+            binding: Binding::None,
+            start,
+            starts_line: false,
+            follows_blank_line: false,
+        }
+    }
+
     pub fn local(&self) -> Option<usize> {
         match self.binding {
             Binding::Local(local) => Some(local),
@@ -48,11 +59,18 @@ pub struct Local {
     pub visible_until: usize,
 }
 
+pub struct TypeSpan {
+    pub start: usize,
+    pub end: usize,
+    pub cast_start: Option<usize>,
+}
+
 pub struct Syntax<'a> {
     pub source: &'a str,
     pub tokens: Vec<Token<'a>>,
     pub nodes: Vec<Node>,
     pub locals: Vec<Local>,
+    pub types: Vec<TypeSpan>,
 }
 
 impl<'a> Syntax<'a> {
@@ -79,6 +97,7 @@ impl<'a> Syntax<'a> {
             tokens,
             nodes: parsed.nodes().to_vec(),
             locals: read_locals(&parsed),
+            types: read_types(&parsed),
         })
     }
 
@@ -204,6 +223,19 @@ fn read_locals(parsed: &Parsed) -> Vec<Local> {
         .map(|local| Local {
             visible_from: local.visible_from as usize,
             visible_until: local.visible_until as usize,
+        })
+        .collect()
+}
+
+fn read_types(parsed: &Parsed) -> Vec<TypeSpan> {
+    parsed
+        .types()
+        .iter()
+        .map(|span| TypeSpan {
+            start: span.start as usize,
+            end: span.end as usize,
+            cast_start: (span.cast_start != NONE)
+                .then_some(span.cast_start as usize),
         })
         .collect()
 }

@@ -2,6 +2,12 @@ use tempr::{Error, MinifyOptions, minify};
 
 const RENAME_LOCALS: MinifyOptions = MinifyOptions {
     rename_locals: true,
+    remove_types: false,
+};
+
+const REMOVE_TYPES: MinifyOptions = MinifyOptions {
+    rename_locals: false,
+    remove_types: true,
 };
 
 fn assert_minifies(cases: &[(&str, &str)]) {
@@ -214,6 +220,63 @@ fn types_follow_renamed_modules() {
                 "local x = 1 type T = typeof(x)",
                 "local a=1 type T=typeof(a)",
             ),
+        ],
+    );
+}
+
+#[test]
+fn types_are_removed() {
+    assert_minifies_with(
+        REMOVE_TYPES,
+        &[
+            ("local x: number, y: { T } = 1, a", "local x,y=1,a"),
+            (
+                "local function f<T, U...>(x: T, ...: U...): (T, U...) end",
+                "local function f(x,...)end",
+            ),
+            ("type T = number; export type U = T return x", "return x"),
+            ("type function f(x: T) return x :: T end x()", "x()"),
+            ("for i: number = 1, 2 do end", "for i=1,2 do end"),
+            ("return x :: T, (x :: T).y", "return x,x.y"),
+            ("return x :: | A | B", "return x"),
+            (
+                "return f<<T>>(x), x:f<<T>>('a'), x:f<<T>>(1)",
+                "return f(x),x:f\"a\",x:f(1)",
+            ),
+            ("return x:f<<A<B>>>{}, x:f<<T>>(y)", "return x:f{},x:f(y)"),
+            ("return -x :: T + y :: T", "return-x+y"),
+        ],
+    );
+}
+
+#[test]
+fn removed_casts_keep_the_number_of_values() {
+    assert_minifies_with(
+        REMOVE_TYPES,
+        &[
+            ("return f() :: T", "return(f())"),
+            ("return (f() :: T)", "return(f())"),
+            ("return ... :: T", "return(...)"),
+            ("return f() :: T, 1", "return f(),1"),
+            ("return f(g() :: T) :: T", "return(f((g())))"),
+            ("local x = f() :: T", "local x=f()"),
+            ("local x, y = f() :: T", "local x,y=(f())"),
+            ("return { f() :: T, g() :: T }", "return{f(),(g())}"),
+            ("return (f() :: T).x", "return f().x"),
+        ],
+    );
+}
+
+#[test]
+fn removed_types_leave_semicolons_between_calls() {
+    assert_minifies_with(
+        REMOVE_TYPES,
+        &[
+            ("a = b :: T;(c or d)()", "a=b;(c or d)()"),
+            ("a = b :: T\n(c or d)()", "a=b;(c or d)()"),
+            ("a = b type T = U;(c or d)()", "a=b;(c or d)()"),
+            ("type T = U;(c or d)()", "(c or d)()"),
+            ("local a: T;(c or d)()", "local a(c or d)()"),
         ],
     );
 }

@@ -87,6 +87,10 @@ impl NodeKind {
     pub fn is_statement(self) -> bool {
         (Self::Do..=Self::TypeFunction).contains(&self)
     }
+
+    pub fn is_type(self) -> bool {
+        (Self::TypeReference..=Self::GenericPack).contains(&self)
+    }
 }
 
 /// A syntax node. Nodes are in preorder: the ones after a node and before its
@@ -104,6 +108,7 @@ pub struct Node {
     /// A position in the source, or 0 for other kinds.
     /// Statements and Verbatim: the end, after any semicolon.
     /// Groups and Call: behind the opening parenthesis.
+    /// Cast: the start.
     pub offset: u32,
 }
 
@@ -119,6 +124,13 @@ pub struct RawName {
     pub local: u32,
 }
 
+#[repr(C)]
+pub struct RawTypeSpan {
+    pub start: u32,
+    pub end: u32,
+    pub cast_start: u32,
+}
+
 pub const NONE: u32 = u32::MAX;
 
 #[repr(C)]
@@ -131,6 +143,8 @@ struct RawParsed {
     local_count: usize,
     names: *const RawName,
     name_count: usize,
+    types: *const RawTypeSpan,
+    type_count: usize,
     error: *const c_char,
     error_line: u32,
     error_column: u32,
@@ -197,6 +211,12 @@ impl Parsed {
         let raw = self.raw();
         // SAFETY: the shim filled this array and keeps it until the drop.
         unsafe { array(raw.names, raw.name_count) }
+    }
+
+    pub fn types(&self) -> &[RawTypeSpan] {
+        let raw = self.raw();
+        // SAFETY: the shim filled this array and keeps it until the drop.
+        unsafe { array(raw.types, raw.type_count) }
     }
 
     fn error(&self) -> Option<Error> {

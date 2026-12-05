@@ -483,7 +483,8 @@ public:
                 operand(node->expr);
                 node->annotation->visit(this);
             },
-            limitsValues(node)
+            limitsValues(node),
+            lines.offset(node->location.begin)
         );
         return false;
     }

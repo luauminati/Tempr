@@ -78,6 +78,7 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MinifyOptions {
     pub rename_locals: bool,
+    pub remove_types: bool,
 }
 
 /// Makes source as short as possible, or fails if it does not parse.
@@ -87,8 +88,9 @@ pub struct MinifyOptions {
 ///
 /// let options = MinifyOptions {
 ///     rename_locals: true,
+///     remove_types: true,
 /// };
-/// let source = "local text = [[hi]]; print( text )";
+/// let source = "local text: string = [[hi]]; print( text )";
 /// assert_eq!(minify(source, options)?, "local a=\"hi\"print(a)");
 /// # Ok::<(), tempr::Error>(())
 /// ```
