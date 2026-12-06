@@ -27,16 +27,19 @@ pub fn shorten(syntax: &mut Syntax<'_>) {
 fn choose_names(syntax: &Syntax<'_>) -> Vec<usize> {
     let uses = uses_by_local(syntax);
     let mut choices = Vec::with_capacity(syntax.locals.len());
+    let mut used_later: Vec<usize> = Vec::new();
 
-    for local in &syntax.locals {
-        let taken = uses
+    for (index, local) in syntax.locals.iter().enumerate() {
+        let declaration = uses[index].first();
+        used_later.retain(|other| uses[*other].last() > declaration);
+
+        let taken = used_later
             .iter()
-            .zip(&choices)
-            .filter(|(other, _)| is_used_within(other, local))
-            .map(|(_, choice)| *choice);
+            .filter(|other| is_used_within(&uses[**other], local))
+            .map(|other| choices[*other]);
 
-        let choice = first_free(taken, choices.len());
-        choices.push(choice);
+        choices.push(first_free(taken, used_later.len()));
+        used_later.push(index);
     }
 
     choices
