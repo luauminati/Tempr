@@ -16,7 +16,7 @@ pub use strings::shorten as shorten_literal;
 pub fn minify(code: &str, options: MinifyOptions) -> Result<String, Error> {
     if options.remove_types {
         let mut syntax = Syntax::for_minifying(code)?;
-        types::remove(&mut syntax);
+        types::remove(&mut syntax)?;
 
         let untyped = render_checked(&syntax, Parentheses::All)?;
         return minify_values(&untyped, options);

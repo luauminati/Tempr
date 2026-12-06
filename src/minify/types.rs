@@ -1,8 +1,12 @@
 use crate::{
+    Error,
     parser::{Node, NodeKind},
     syntax::{Syntax, Token, TypeSpan},
 };
 use std::{collections::HashSet, mem};
+
+/// A module that exports types without a return evaluates to an empty table.
+const EXPORT: &str = "export type T=nil";
 
 /// Removes everything that only the type checker uses:
 ///
@@ -12,7 +16,8 @@ use std::{collections::HashSet, mem};
 ///   return pair[1] :: number
 /// end
 /// ```
-pub fn remove(syntax: &mut Syntax<'_>) {
+pub fn remove(syntax: &mut Syntax<'_>) -> Result<(), Error> {
+    let needs_export = returns_exports(&syntax.nodes);
     let limiting_casts: HashSet<_> = (0..syntax.nodes.len())
         .filter(|index| needs_parentheses(&syntax.nodes, *index))
         .map(|index| syntax.nodes[index].offset as usize)
@@ -22,6 +27,52 @@ pub fn remove(syntax: &mut Syntax<'_>) {
     let types = mem::take(&mut syntax.types);
     syntax.tokens = tokens_without_types(tokens, &types, &limiting_casts);
     syntax.nodes = nodes_without_types(&syntax.nodes);
+
+    if needs_export {
+        append_export(syntax)?;
+    }
+    Ok(())
+}
+
+fn returns_exports(nodes: &[Node]) -> bool {
+    let end = nodes[0].end as usize;
+    let mut index = 1;
+    let mut has_exported_type = false;
+    let mut has_return = false;
+
+    while index < end {
+        let statement = &nodes[index];
+        has_exported_type |=
+            statement.kind == NodeKind::TypeAlias && statement.value != 0;
+        has_return = statement.kind == NodeKind::Return;
+        index = statement.end as usize;
+    }
+
+    has_exported_type && !has_return
+}
+
+fn append_export(syntax: &mut Syntax<'_>) -> Result<(), Error> {
+    let export = Syntax::for_minifying(EXPORT)?;
+    let source_end = syntax.source.len();
+    let added = export.nodes.len() as u32 - 1;
+    let node_offset = syntax.nodes.len() as u32 - 1;
+
+    syntax
+        .tokens
+        .extend(export.tokens.into_iter().map(|token| Token {
+            start: token.start + source_end,
+            ..token
+        }));
+    syntax.nodes[0].end += added;
+    syntax
+        .nodes
+        .extend(export.nodes[1..].iter().map(|node| Node {
+            end: node.end + node_offset,
+            offset: node.offset + source_end as u32,
+            ..node.clone()
+        }));
+
+    Ok(())
 }
 
 fn needs_parentheses(nodes: &[Node], cast: usize) -> bool {

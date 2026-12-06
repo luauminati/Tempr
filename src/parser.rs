@@ -103,6 +103,7 @@ pub struct Node {
     /// Binary: the precedence, negative if right associative.
     /// Group and Cast: whether it limits a call or vararg to one value.
     /// String and TypeSingleton: a hash of the string they stand for.
+    /// TypeAlias: whether it is exported.
     /// TypeReference: whether it has a parameter list.
     pub value: i32,
     /// A position in the source, or 0 for other kinds.

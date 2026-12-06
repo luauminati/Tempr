@@ -295,7 +295,8 @@ public:
                 defaults(node->generics);
                 defaults(node->genericPacks);
                 node->type->visit(this);
-            }
+            },
+            node->exported
         );
         return false;
     }

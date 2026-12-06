@@ -235,6 +235,8 @@ fn types_are_removed() {
                 "local function f(x,...)end",
             ),
             ("type T = number; export type U = T return x", "return x"),
+            ("export type T = number x()", "x()export type T=nil"),
+            ("export type T = number", "export type T=nil"),
             ("type function f(x: T) return x :: T end x()", "x()"),
             ("for i: number = 1, 2 do end", "for i=1,2 do end"),
             ("return x :: T, (x :: T).y", "return x,x.y"),
