@@ -36,10 +36,16 @@ fn minify_replaces_formatting() {
 
 #[test]
 fn minify_options_remove_types_and_names() {
-    let options = ["-", "--minify", "--rename-locals", "--remove-types"];
+    let options = [
+        "-",
+        "--minify",
+        "--rename-locals",
+        "unique",
+        "--remove-types",
+    ];
     let result = run(&options, "local text: string = 1 print(text)");
 
-    assert_eq!(result.stdout, b"local a=1 print(a)");
+    assert_eq!(result.stdout, b"local L1_=1 print(L1_)");
 }
 
 #[test]
@@ -83,7 +89,8 @@ fn invalid_command_lines_are_reported() {
         &["-", "--indent-width", "x"],
         &["-", "--output"],
         &["-", "--unknown"],
-        &["-", "--rename-locals"],
+        &["-", "--rename-locals", "unique"],
+        &["-", "--minify", "--rename-locals", "longest"],
         &["-", "-"],
         &[],
     ] {

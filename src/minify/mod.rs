@@ -28,8 +28,8 @@ pub fn minify(code: &str, options: MinifyOptions) -> Result<String, Error> {
 fn minify_values(code: &str, options: MinifyOptions) -> Result<String, Error> {
     let mut syntax = Syntax::for_minifying(code)?;
 
-    if options.rename_locals {
-        names::shorten(&mut syntax);
+    if let Some(mode) = options.rename_locals {
+        names::rename(&mut syntax, mode);
     }
     find_redundant_groups(&mut syntax.nodes);
 

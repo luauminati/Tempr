@@ -1,4 +1,7 @@
-use crate::syntax::{Binding, Local, Syntax, Token};
+use crate::{
+    RenameMode,
+    syntax::{Binding, Local, Syntax, Token},
+};
 use std::{
     borrow::Cow,
     cmp::Reverse,
@@ -13,15 +16,59 @@ const OTHER_CHARACTERS: &[u8] =
 const SHORT_KEYWORDS: [&str; 9] =
     ["do", "if", "in", "or", "and", "end", "for", "nil", "not"];
 
-pub fn shorten(syntax: &mut Syntax<'_>) {
-    let choices = choose_names(syntax);
-    let names = short_names(syntax, &choices);
+/// Renames each local, here with `RenameMode::Shortest`:
+///
+/// ```lua
+/// local a = first()
+/// local function b(c)
+///   return a + c
+/// end
+/// ```
+pub fn rename(syntax: &mut Syntax<'_>, mode: RenameMode) {
+    let names = match mode {
+        RenameMode::Shortest => shortest_names(syntax),
+        RenameMode::Unique => unique_names(syntax),
+    };
 
     for token in &mut syntax.tokens {
         if let Binding::Local(local) = token.binding {
-            token.text = Cow::Owned(names[choices[local]].clone());
+            token.text = Cow::Owned(names[local].clone());
         }
     }
+}
+
+fn unique_names(syntax: &Syntax<'_>) -> Vec<String> {
+    let taken: HashSet<&str> = syntax
+        .tokens
+        .iter()
+        .filter(|token| !token.is_comment() && token.local().is_none())
+        .flat_map(|token| unique_names_within(&token.text))
+        .collect();
+
+    (1..)
+        .map(|number: usize| format!("L{number}_"))
+        .filter(|name| !taken.contains(&**name))
+        .take(syntax.locals.len())
+        .collect()
+}
+
+fn unique_names_within(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices('L').filter_map(|(start, _)| {
+        let rest = text[start + 1..]
+            .trim_start_matches(|character: char| character.is_ascii_digit());
+        let end = text.len() - rest.len();
+        rest.starts_with('_').then(|| &text[start..=end])
+    })
+}
+
+fn shortest_names(syntax: &Syntax<'_>) -> Vec<String> {
+    let choices = choose_names(syntax);
+    let names = names_by_choice(syntax, &choices);
+
+    choices
+        .into_iter()
+        .map(|choice| names[choice].clone())
+        .collect()
 }
 
 fn choose_names(syntax: &Syntax<'_>) -> Vec<usize> {
@@ -78,7 +125,7 @@ fn first_free(taken: impl Iterator<Item = usize>, limit: usize) -> usize {
         .expect("there are fewer taken names than entries")
 }
 
-fn short_names(syntax: &Syntax<'_>, choices: &[usize]) -> Vec<String> {
+fn names_by_choice(syntax: &Syntax<'_>, choices: &[usize]) -> Vec<String> {
     let globals: HashSet<&str> = syntax
         .tokens
         .iter()

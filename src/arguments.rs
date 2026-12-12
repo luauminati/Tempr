@@ -1,4 +1,4 @@
-use tempr::{IndentStyle, MinifyOptions, Options};
+use tempr::{IndentStyle, MinifyOptions, Options, RenameMode};
 
 pub const HELP: &str = "\
 tempr INPUT [-o OUTPUT]
@@ -6,15 +6,15 @@ tempr INPUT [-o OUTPUT]
 INPUT and OUTPUT may be '-' for standard input and output. OUTPUT defaults to
 INPUT with the extension .formatted.luau, or .minified.luau with --minify.
 
-  -o, --output PATH   Where to write the result
-  --minify            Make INPUT as short as possible instead of formatting it
-  --rename-locals     With --minify, give locals short names
-  --remove-types      With --minify, remove types
-  --check             Exit with 1 if INPUT would change, and write nothing
-  --indent-type TYPE  spaces or tabs (default spaces)
-  --indent-width N    Columns per level (default 2)
-  --column-width N    Wrapping width (default 80)
-  -h, --help          Print this text
+  -o, --output PATH     Where to write the result
+  --minify              Make INPUT as short as possible instead of formatting it
+  --rename-locals MODE  With --minify, rename locals: shortest or unique
+  --remove-types        With --minify, remove types
+  --check               Exit with 1 if INPUT would change, and write nothing
+  --indent-type TYPE    spaces or tabs (default spaces)
+  --indent-width N      Columns per level (default 2)
+  --column-width N      Wrapping width (default 80)
+  -h, --help            Print this text
 ";
 
 pub enum Command {
@@ -52,7 +52,9 @@ pub fn parse(
             "-h" | "--help" => return Ok(Command::Help),
             "--check" => is_check = true,
             "--minify" => is_minify = true,
-            "--rename-locals" => minify_options.rename_locals = true,
+            "--rename-locals" => {
+                minify_options.rename_locals = Some(rename_mode(&value()?)?);
+            }
             "--remove-types" => minify_options.remove_types = true,
             "-o" | "--output" => output = Some(value()?),
             "--indent-type" => options.indent_style = style(&value()?)?,
@@ -87,6 +89,14 @@ fn style(text: &str) -> Result<IndentStyle, String> {
         "spaces" => Ok(IndentStyle::Spaces),
         "tabs" => Ok(IndentStyle::Tabs),
         _ => Err(format!("invalid indent type {text}")),
+    }
+}
+
+fn rename_mode(text: &str) -> Result<RenameMode, String> {
+    match text {
+        "shortest" => Ok(RenameMode::Shortest),
+        "unique" => Ok(RenameMode::Unique),
+        _ => Err(format!("invalid rename mode {text}")),
     }
 }
 

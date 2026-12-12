@@ -1,12 +1,17 @@
-use tempr::{Error, MinifyOptions, minify};
+use tempr::{Error, MinifyOptions, RenameMode, minify};
 
-const RENAME_LOCALS: MinifyOptions = MinifyOptions {
-    rename_locals: true,
+const SHORTEST_NAMES: MinifyOptions = MinifyOptions {
+    rename_locals: Some(RenameMode::Shortest),
+    remove_types: false,
+};
+
+const UNIQUE_NAMES: MinifyOptions = MinifyOptions {
+    rename_locals: Some(RenameMode::Unique),
     remove_types: false,
 };
 
 const REMOVE_TYPES: MinifyOptions = MinifyOptions {
-    rename_locals: false,
+    rename_locals: None,
     remove_types: true,
 };
 
@@ -133,7 +138,7 @@ fn parentheses_stay_only_where_they_matter() {
 #[test]
 fn locals_get_short_names() {
     assert_minifies_with(
-        RENAME_LOCALS,
+        SHORTEST_NAMES,
         &[
             (
                 "local first = second return first",
@@ -162,7 +167,7 @@ fn locals_get_short_names() {
 #[test]
 fn locals_share_names_unless_both_are_used() {
     assert_minifies_with(
-        RENAME_LOCALS,
+        SHORTEST_NAMES,
         &[
             (
                 "local x = 1 local y = x return y",
@@ -191,7 +196,7 @@ fn locals_share_names_unless_both_are_used() {
 #[test]
 fn some_names_stay() {
     assert_minifies_with(
-        RENAME_LOCALS,
+        SHORTEST_NAMES,
         &[
             ("local x = a return b(x)", "local c=a return b(c)"),
             ("local x = {} x.y = x['z']", "local a={}a.y=a[\"z\"]"),
@@ -208,9 +213,44 @@ fn some_names_stay() {
 }
 
 #[test]
+fn unique_names_are_never_reused() {
+    assert_minifies_with(
+        UNIQUE_NAMES,
+        &[
+            (
+                "local x = 1 local x = x do local y = x end",
+                "local L1_=1 local L2_=L1_ do local L3_=L2_ end",
+            ),
+            (
+                "local function f(x, ...) return f(x) end local y",
+                "local function L1_(L2_,...)return L1_(L2_)end local L3_",
+            ),
+            (
+                "export local x = 1 local y function y:z() return self end",
+                "export local x=1 local L1_ function L1_:z()return self end",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn unique_names_occur_nowhere_else() {
+    assert_minifies_with(
+        UNIQUE_NAMES,
+        &[
+            ("local x = L1_", "local L2_=L1_"),
+            ("local x = y.XL1_a", "local L2_=y.XL1_a"),
+            ("local x = 'L1_L2_'", "local L3_=\"L1_L2_\""),
+            ("local x = L1 .. L_ .. L10_", "local L1_=L1..L_..L10_"),
+            ("local x = 1 -- L1_", "local L1_=1"),
+        ],
+    );
+}
+
+#[test]
 fn types_follow_renamed_modules() {
     assert_minifies_with(
-        RENAME_LOCALS,
+        SHORTEST_NAMES,
         &[
             (
                 "local Module = require(m) local x: Module.Type = Module.x",

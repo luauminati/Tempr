@@ -76,19 +76,27 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenameMode {
+    /// Reuses the shortest names: `a`, `b`, `c`.
+    Shortest,
+    /// Gives every local a name that is easy to search for: `L1_`, `L2_`.
+    Unique,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MinifyOptions {
-    pub rename_locals: bool,
+    pub rename_locals: Option<RenameMode>,
     pub remove_types: bool,
 }
 
 /// Makes source as short as possible, or fails if it does not parse.
 ///
 /// ```
-/// use tempr::{MinifyOptions, minify};
+/// use tempr::{MinifyOptions, RenameMode, minify};
 ///
 /// let options = MinifyOptions {
-///     rename_locals: true,
+///     rename_locals: Some(RenameMode::Shortest),
 ///     remove_types: true,
 /// };
 /// let source = "local text: string = [[hi]]; print( text )";
