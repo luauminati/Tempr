@@ -2,7 +2,7 @@ use crate::{
     IndentStyle, Options,
     document::{DocId, Document, Kind, Node, text_width},
 };
-use std::iter;
+use std::{iter, mem};
 
 #[derive(Clone, Copy)]
 struct Frame {
@@ -18,7 +18,8 @@ pub struct Printer<'a> {
     column: u32,
     level: u32,
     is_line_empty: bool,
-    comment: Option<&'a str>,
+    /// Comments that go behind the line, or below it after the first.
+    comments: Vec<&'a str>,
     /// An explicit stack, so nesting cannot overflow the thread's.
     pending: Vec<Frame>,
 }
@@ -31,7 +32,7 @@ impl<'a> Printer<'a> {
             column: 0,
             level: 0,
             is_line_empty: true,
-            comment: None,
+            comments: Vec::new(),
             pending: Vec::new(),
         }
     }
@@ -56,7 +57,9 @@ impl<'a> Printer<'a> {
             self.print(document, frame);
         }
 
-        self.newline(0);
+        if !self.is_line_empty || !self.comments.is_empty() {
+            self.newline(0);
+        }
     }
 
     fn print(&mut self, document: &Document<'a>, frame: Frame) {
@@ -64,18 +67,13 @@ impl<'a> Printer<'a> {
 
         match node.kind {
             Kind::Text(text) => self.write_text(text, node),
-            Kind::Comment(text) => {
-                if self.comment.is_some() {
-                    self.newline(frame.level + 1);
-                }
-                self.comment = Some(text);
-            }
+            Kind::Comment(text) => self.comments.push(text),
             Kind::Line { flat } if frame.is_flat => {
                 self.write_text(flat, node);
             }
             Kind::Line { .. } | Kind::HardLine => self.newline(frame.level),
             Kind::FreshLine => {
-                if !self.is_line_empty || self.comment.is_some() {
+                if !self.is_line_empty || !self.comments.is_empty() {
                     self.newline(frame.level);
                 }
             }
@@ -239,8 +237,16 @@ impl<'a> Printer<'a> {
             self.output.pop();
         }
 
-        if let Some(comment) = self.comment.take() {
-            if !self.is_line_empty {
+        let comment_level = self.level.max(level);
+
+        for (index, comment) in
+            mem::take(&mut self.comments).into_iter().enumerate()
+        {
+            if index > 0 {
+                self.output.push('\n');
+                self.level = comment_level;
+                self.is_line_empty = true;
+            } else if !self.is_line_empty {
                 self.output.push(' ');
             }
             self.start_line();

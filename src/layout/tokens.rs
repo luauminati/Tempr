@@ -78,6 +78,8 @@ impl<'s> Layout<'s> {
             if self.has_own_line(self.position) {
                 self.own_line_comment();
                 self.push(DocId::FRESH_LINE);
+            } else if self.ends_line(self.position) {
+                self.trailing_comments();
             } else {
                 self.inline_comment();
             }
@@ -104,10 +106,8 @@ impl<'s> Layout<'s> {
     pub(super) fn inline_comment(&mut self) {
         let comment = &self.syntax.tokens[self.position];
         let comment = self.document.text(&comment.text);
-        let is_before_operand = !matches!(
-            self.peek(),
-            ")" | "]" | "}" | "," | ";" | "." | ":" | "(" | "?"
-        );
+        let is_before_operand = !self.peek().starts_with('}')
+            && !matches!(self.peek(), ")" | "]" | "," | ";" | "." | ":" | "?");
 
         if is_before_operand {
             self.push(comment);

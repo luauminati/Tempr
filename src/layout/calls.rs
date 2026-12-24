@@ -167,13 +167,11 @@ impl<'s> Layout<'s> {
     }
 
     fn arguments(&mut self, children: Children) {
-        if self.peek() != "(" {
-            self.insert("(");
-            self.expression(children.next);
-            self.insert(")");
-            return;
-        }
+        let is_bare = self.peek() != "(";
 
+        if !is_bare && self.at_comment() {
+            self.space();
+        }
         if children.is_empty() {
             self.token();
             self.token();
@@ -181,12 +179,21 @@ impl<'s> Layout<'s> {
         }
 
         let open = self.build(|layout| {
-            layout.token();
+            layout.parenthesis("(", is_bare);
             layout.trailing_comments();
         });
-        let items = self.items(children, ListEnd::Bracket, Self::expression);
-        let comments = self.build(Self::final_comments);
-        let close = self.build(Self::token);
+        let end = if is_bare {
+            ListEnd::Open
+        } else {
+            ListEnd::Bracket
+        };
+        let items = self.items(children, end, Self::expression);
+        let comments = self.build(|layout| {
+            if !is_bare {
+                layout.final_comments();
+            }
+        });
+        let close = self.build(|layout| layout.parenthesis(")", is_bare));
 
         let content = self.join(&items, DocId::LINE);
         let body = self.document.concat([DocId::SOFT_LINE, content, comments]);
@@ -202,6 +209,14 @@ impl<'s> Layout<'s> {
             self.push(stacked);
         } else {
             self.hug([open, close], &items, stacked);
+        }
+    }
+
+    fn parenthesis(&mut self, text: &'static str, is_missing: bool) {
+        if is_missing {
+            self.insert(text);
+        } else {
+            self.token();
         }
     }
 }

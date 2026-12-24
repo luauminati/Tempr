@@ -42,13 +42,16 @@ impl<'s> Layout<'s> {
                 has_comment |= layout.position > position;
             });
 
-            let is_multiline_string = self.kind(child) == NodeKind::String
-                && self.document.node(document).can_break;
+            let is_multiline_literal =
+                matches!(
+                    self.kind(self.unwrapped(child)),
+                    NodeKind::String | NodeKind::Table
+                ) && self.document.node(document).is_multiline();
 
             items.push(Item {
                 document,
                 has_comment,
-                is_container: is_multiline_string
+                is_container: is_multiline_literal
                     || self.is_container(child)
                     || only_child == Some(child) && self.breaks_inside(child),
             });

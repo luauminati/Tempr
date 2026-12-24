@@ -72,6 +72,25 @@ fn open_ended_operands_keep_their_parentheses() {
 }
 
 #[test]
+fn moved_comments_keep_their_order() {
+    let cases = [
+        ("a = -- 1\nb -- 2", "a = b -- 1\n-- 2\n"),
+        ("f(({ -- 1\n}))", "f({ -- 1\n})\n"),
+        (
+            "a = (b -- 1\n) -- 2\n''",
+            "a = (b)( -- 1\n  -- 2\n  \"\"\n)\n",
+        ),
+        ("return (--[[1]] (a))", "return --[[1]] a\n"),
+        ("f --[[1]] (a)", "f --[[1]] (a)\n"),
+        ("a = b\n-- 1\n;", "a = b\n-- 1\n"),
+    ];
+
+    for (source, expected) in cases {
+        assert_formats(source, expected);
+    }
+}
+
+#[test]
 fn tabs_indent_at_the_configured_width() {
     let options = Options {
         indent_style: IndentStyle::Tabs,
