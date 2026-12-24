@@ -121,16 +121,14 @@ impl<'s> Layout<'s> {
         let operator = self.peek();
         self.token();
 
+        let operand = self.child(&mut children);
         // Two minus signs would start a comment.
-        let precedes_minus = self
-            .next_token()
-            .is_some_and(|token| token.text.starts_with('-'));
+        let starts_comment =
+            operator == "-" && self.first_printed(operand).starts_with('-');
 
-        if operator == "not" || precedes_minus {
+        if operator == "not" || starts_comment {
             self.space();
         }
-
-        let operand = self.child(&mut children);
         self.expression(operand);
     }
 
@@ -272,11 +270,34 @@ impl<'s> Layout<'s> {
 
         while let Some(value) = self.next_child(&mut children) {
             // Two braces would be an error.
-            if self.peek() == "{" {
+            if self.first_printed(value) == "{" {
                 self.space();
             }
             self.expression(value);
             self.token();
         }
+    }
+
+    /// The first token of an expression without its redundant parentheses.
+    fn first_printed(&self, mut index: usize) -> &'s str {
+        let mut parentheses = 0;
+
+        loop {
+            match self.kind(index) {
+                NodeKind::RedundantGroup => parentheses += 1,
+                NodeKind::Binary | NodeKind::Cast => {}
+                _ => break,
+            }
+            index += 1;
+        }
+
+        // Comments at the end of a line move behind everything else on it.
+        let tokens = &self.syntax.tokens;
+        (self.position..tokens.len())
+            .filter(|position| !self.ends_line(*position))
+            .map(|position| &tokens[position])
+            .take(parentheses + 1)
+            .find(|token| token.text != "(")
+            .map_or("(", |token| &token.text)
     }
 }

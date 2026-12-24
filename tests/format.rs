@@ -52,6 +52,25 @@ fixture_tests! {
 }
 
 #[test]
+fn interpolated_tables_stay_apart_from_the_brace() {
+    let cases = [
+        ("`{ {} }`", "`{ {}}`"),
+        ("`{({ 1 })}`", "`{ { 1 }}`"),
+        ("`{(({}))}`", "`{ {}}`"),
+        ("`{({}) == a}`", "`{ {} == a}`"),
+        ("`{ {} :: T }`", "`{ {} :: T}`"),
+        ("`{({} :: T)}`", "`{({} :: T)}`"),
+        ("`{({})[1]}`", "`{({})[1]}`"),
+        ("`{`{({})}`}`", "`{`{ {}}`}`"),
+        ("`{(-- 1\n{})}`", "`{ { -- 1\n}}`"),
+    ];
+
+    for (source, expected) in cases {
+        assert_returns(source, expected);
+    }
+}
+
+#[test]
 fn open_ended_operands_keep_their_parentheses() {
     let cases = [
         (
@@ -64,6 +83,21 @@ fn open_ended_operands_keep_their_parentheses() {
         ),
         ("(not a :: T) < b", "(not a :: T) < b"),
         ("(not a) or b", "not a or b"),
+    ];
+
+    for (source, expected) in cases {
+        assert_returns(source, expected);
+    }
+}
+
+#[test]
+fn minus_signs_never_start_a_comment() {
+    let cases = [
+        ("- -a", "- -a"),
+        ("-(-1)", "-(-1)"),
+        ("#(-1)", "#-1"),
+        ("-(--[[c]] a)", "- --[[c]] a"),
+        ("-((--[[c]] a)) ^ 2", "- --[[c]] a ^ 2"),
     ];
 
     for (source, expected) in cases {
