@@ -136,6 +136,12 @@ impl<'s> Layout<'s> {
         children: Children,
         layout_item: fn(&mut Self, usize),
     ) {
+        if children.is_empty() {
+            self.token();
+            self.token();
+            return;
+        }
+
         self.group(|layout| {
             layout.token();
             layout.indent(|layout| {

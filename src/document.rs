@@ -36,6 +36,7 @@ pub enum Kind<'a> {
     },
     Indent(DocId),
     Group(DocId),
+    Flat(DocId),
     IfBroken {
         broken: DocId,
         flat: DocId,
@@ -173,6 +174,19 @@ impl<'a> Document<'a> {
         self.add(Node {
             kind: Kind::Group(content),
             ..self.node(content)
+        })
+    }
+
+    /// A group that stays on one line even if it does not fit.
+    pub fn flat(&mut self, content: DocId) -> DocId {
+        let width = self.node(content).flat;
+
+        self.add(Node {
+            kind: Kind::Flat(content),
+            flat: width,
+            prefix: width,
+            narrow_prefix: width,
+            can_break: false,
         })
     }
 

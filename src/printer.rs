@@ -100,6 +100,11 @@ impl<'a> Printer<'a> {
                 is_flat: frame.is_flat || self.fits(node.flat, frame),
                 ..frame
             }),
+            Kind::Flat(content) => self.pending.push(Frame {
+                document: content,
+                is_flat: true,
+                ..frame
+            }),
             Kind::IfBroken { broken, flat } => self.pending.push(Frame {
                 document: if frame.is_flat { flat } else { broken },
                 ..frame

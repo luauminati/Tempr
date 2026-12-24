@@ -96,9 +96,15 @@ impl<'s> Layout<'s> {
                 self.index_brackets(key);
             }
             NodeKind::Call => self.arguments(children),
-            NodeKind::Instantiate => {
-                self.instantiation(children);
+            NodeKind::Instantiate
+                if self.kind(index + 1) == NodeKind::Method =>
+            {
+                // The arguments must start on the line of the method's name.
+                let types = self.build(|layout| layout.instantiation(children));
+                let types = self.document.flat(types);
+                self.push(types);
             }
+            NodeKind::Instantiate => self.instantiation(children),
             _ => {
                 self.token();
                 self.token();

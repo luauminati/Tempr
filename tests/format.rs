@@ -123,6 +123,19 @@ fn leading_type_operators_stay_where_they_matter() {
 }
 
 #[test]
+fn method_type_arguments_stay_on_one_line() {
+    let options = Options {
+        column_width: 30,
+        ..Options::default()
+    };
+
+    assert_eq!(
+        format("a = b:packed_types<<(string,number)>>(1)", options).unwrap(),
+        "a =\n  b:packed_types<<(string, number)>>(\n    1\n  )\n"
+    );
+}
+
+#[test]
 fn moved_comments_keep_their_order() {
     let cases = [
         ("a = -- 1\nb -- 2", "a = b -- 1\n-- 2\n"),
