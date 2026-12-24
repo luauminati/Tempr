@@ -106,6 +106,23 @@ fn minus_signs_never_start_a_comment() {
 }
 
 #[test]
+fn leading_type_operators_stay_where_they_matter() {
+    let cases = [
+        ("local a: | T", "local a: | T\n"),
+        ("local a: | T | U", "local a: T | U\n"),
+        (
+            "type A = () -> | () -> () | T",
+            "type A = () -> | () -> () | T\n",
+        ),
+        ("type A = () -> () & T", "type A = () -> () & T\n"),
+    ];
+
+    for (source, expected) in cases {
+        assert_formats(source, expected);
+    }
+}
+
+#[test]
 fn moved_comments_keep_their_order() {
     let cases = [
         ("a = -- 1\nb -- 2", "a = b -- 1\n-- 2\n"),

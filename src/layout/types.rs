@@ -39,6 +39,11 @@ impl<'s> Layout<'s> {
                 self.bracketed(children, Self::type_argument);
             }
             NodeKind::BareTypePack => {
+                // Without the operator, a function type here would take the
+                // members after it for its own result.
+                if self.at_type_operator() && self.peek_past(1) == "(" {
+                    self.word();
+                }
                 let content = self.child(&mut children);
                 self.type_annotation(content);
             }
@@ -227,6 +232,14 @@ impl<'s> Layout<'s> {
     /// ```
     fn type_members(&mut self, index: usize) {
         let operator = self.type_operator(index).unwrap_or_default();
+
+        // A single member is only a union because of the operator before it.
+        if self.only_child(self.children(index)).is_some()
+            && self.at_type_operator()
+        {
+            self.word();
+        }
+
         let members = self.members(index);
         let (first, rest) = members
             .split_first()
@@ -247,6 +260,10 @@ impl<'s> Layout<'s> {
         }
     }
 
+    fn at_type_operator(&self) -> bool {
+        matches!(self.peek(), "|" | "&")
+    }
+
     fn has_several_members(&self, index: usize) -> bool {
         let mut children = self.children(index);
         self.next_child(&mut children);
@@ -265,7 +282,7 @@ impl<'s> Layout<'s> {
 
         while let Some(child) = self.next_child(&mut children) {
             let comments = self.build(|layout| {
-                if matches!(layout.peek(), "|" | "&") {
+                if layout.at_type_operator() {
                     layout.skip();
                 }
                 layout.leading_comments();
