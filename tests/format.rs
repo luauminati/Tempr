@@ -199,3 +199,15 @@ fn out_of_range_options_are_rejected() {
         assert_eq!(format("", options), Err(Error::InvalidOptions));
     }
 }
+
+#[test]
+fn moved_comments_leave_a_settled_layout() {
+    let cases = [
+        ("f(a == -- 1\nb)", "f(\n  a == b -- 1\n)\n"),
+        ("type A = -- 1\nT | U", "type A =\n  | T\n  | U -- 1\n"),
+    ];
+
+    for (source, expected) in cases {
+        assert_formats(source, expected);
+    }
+}

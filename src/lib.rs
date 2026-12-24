@@ -10,7 +10,7 @@ mod syntax;
 pub use error::Error;
 
 use std::{ops::RangeInclusive, panic, thread};
-use syntax::{Parentheses, Syntax};
+use syntax::{Parentheses, Syntax, Token};
 
 const INDENT_WIDTHS: RangeInclusive<u32> = 1..=16;
 const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
@@ -18,6 +18,10 @@ const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
 /// The parser limits nesting to a depth that can still overflow the stack of
 /// a caller, above all without compiler optimizations.
 const STACK_SIZE: usize = 32 * 1024 * 1024;
+
+/// A comment that moves behind the code after it can let more code fit on the
+/// line, which takes another pass to notice.
+const MAX_PASSES: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndentStyle {
@@ -60,20 +64,45 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
         return Err(Error::InvalidOptions);
     }
 
-    rewrite(source, |code| {
-        let syntax = Syntax::for_formatting(code)?;
-        let formatted = layout::render(&syntax, options, code.len());
-        let result = Syntax::for_formatting(&formatted)
-            .map_err(|_| Error::ChangedSyntax)?;
+    rewrite(source, |code| format_code(code, options))
+}
 
-        if result.is_same_program(&syntax, Parentheses::Meaningful)
-            && result.has_same_comments(&syntax)
-        {
-            Ok(formatted)
-        } else {
-            Err(Error::ChangedSyntax)
+fn format_code(code: &str, options: Options) -> Result<String, Error> {
+    let syntax = Syntax::for_formatting(code)?;
+    let has_comments = syntax.tokens.iter().any(Token::is_comment);
+    let mut formatted = layout::render(&syntax, options, code.len());
+
+    for _ in 1..MAX_PASSES {
+        let result = parse_unchanged(&formatted, &syntax)?;
+        if !has_comments {
+            return Ok(formatted);
         }
-    })
+
+        let next = layout::render(&result, options, formatted.len());
+        if next == formatted {
+            return Ok(formatted);
+        }
+        formatted = next;
+    }
+
+    parse_unchanged(&formatted, &syntax)?;
+    Ok(formatted)
+}
+
+fn parse_unchanged<'a>(
+    formatted: &'a str,
+    original: &Syntax<'_>,
+) -> Result<Syntax<'a>, Error> {
+    let result =
+        Syntax::for_formatting(formatted).map_err(|_| Error::ChangedSyntax)?;
+
+    if result.is_same_program(original, Parentheses::Meaningful)
+        && result.has_same_comments(original)
+    {
+        Ok(result)
+    } else {
+        Err(Error::ChangedSyntax)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
