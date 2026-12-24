@@ -11,6 +11,13 @@ fn assert_formats(source: &str, expected: &str) {
     assert_eq!(formatted(source), expected);
 }
 
+fn assert_returns(source: &str, expected: &str) {
+    assert_formats(
+        &format!("return {source}"),
+        &format!("return {expected}\n"),
+    );
+}
+
 macro_rules! fixture_tests {
     ($($name:ident: $file:literal,)*) => {
         $(
@@ -42,6 +49,26 @@ fixture_tests! {
     types: "types",
     long_types: "long-types",
     luau_extensions: "extensions",
+}
+
+#[test]
+fn open_ended_operands_keep_their_parentheses() {
+    let cases = [
+        (
+            "(not if a then 1 else 2) or 3",
+            "(not if a then 1 else 2) or 3",
+        ),
+        (
+            "(-a ^ if b then 1 else 2) + 3",
+            "(-a ^ if b then 1 else 2) + 3",
+        ),
+        ("(not a :: T) < b", "(not a :: T) < b"),
+        ("(not a) or b", "not a or b"),
+    ];
+
+    for (source, expected) in cases {
+        assert_returns(source, expected);
+    }
 }
 
 #[test]

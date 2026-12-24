@@ -42,9 +42,22 @@ bool isAny(AstExpr* expression)
     return (expression->is<Types>() || ...);
 }
 
+// Whether an operator after the expression could become part of its end, as in
+// not if a then b else c.
+bool isOpenEnded(AstExpr* expression)
+{
+    if (AstExprUnary* unary = expression->as<AstExprUnary>())
+        return isOpenEnded(unary->expr);
+
+    if (AstExprBinary* binary = expression->as<AstExprBinary>())
+        return isOpenEnded(binary->right);
+
+    return isAny<AstExprIfElse, AstExprTypeAssertion>(expression);
+}
+
 bool isSelfContained(AstExpr* expression)
 {
-    return isAny<
+    return !isOpenEnded(expression) && isAny<
         AstExprGroup,
         AstExprConstantNil,
         AstExprConstantBool,
