@@ -342,3 +342,14 @@ fn syntax_errors_have_positions() {
         })
     ));
 }
+
+#[test]
+fn short_names_never_hide_a_type_prefix() {
+    assert_minifies_with(
+        SHORTEST_NAMES,
+        &[(
+            "local name = 1 local other: a.T = name",
+            "local b=1 local b:a.T=b",
+        )],
+    );
+}

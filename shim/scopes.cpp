@@ -137,7 +137,7 @@ public:
 
     bool visit(AstTypeReference* node) override
     {
-        if (node->prefixLocal)
+        if (node->prefix)
             use(node->prefixLocal, *node->prefixLocation);
 
         return true;
