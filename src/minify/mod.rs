@@ -15,11 +15,7 @@ pub use strings::shorten as shorten_literal;
 
 pub fn minify(code: &str, options: MinifyOptions) -> Result<String, Error> {
     if options.remove_types {
-        let mut syntax = Syntax::for_minifying(code)?;
-        types::remove(&mut syntax)?;
-
-        let untyped = render_checked(&syntax, Parentheses::All)?;
-        return minify_values(&untyped, options);
+        return minify_values(&types::remove(code)?, options);
     }
 
     minify_values(code, options)
@@ -33,18 +29,11 @@ fn minify_values(code: &str, options: MinifyOptions) -> Result<String, Error> {
     }
     find_redundant_groups(&mut syntax.nodes);
 
-    render_checked(&syntax, Parentheses::Meaningful)
-}
-
-fn render_checked(
-    syntax: &Syntax<'_>,
-    parentheses: Parentheses,
-) -> Result<String, Error> {
-    let output = render(syntax);
+    let output = render(&syntax);
     let result =
         Syntax::for_minifying(&output).map_err(|_| Error::ChangedSyntax)?;
 
-    if result.is_same_program(syntax, parentheses) {
+    if result.is_same_program(&syntax, Parentheses::Meaningful) {
         Ok(output)
     } else {
         Err(Error::ChangedSyntax)

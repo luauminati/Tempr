@@ -88,6 +88,10 @@ impl<'a> Syntax<'a> {
         Self::parse(source, Detail::Scopes, minify::shorten_literal)
     }
 
+    pub fn for_removing_types(source: &'a str) -> Result<Self, Error> {
+        Self::parse(source, Detail::Scopes, literals::normalize)
+    }
+
     fn parse(
         source: &'a str,
         detail: Detail,
@@ -105,6 +109,13 @@ impl<'a> Syntax<'a> {
             locals: read_locals(&parsed),
             types: read_types(&parsed),
         })
+    }
+
+    /// The whitespace before the first token of a line.
+    pub fn indentation(&self, token: &Token<'_>) -> &'a str {
+        let before = &self.source[..token.start.min(self.source.len())];
+        let code = before.trim_end_matches([' ', '\t']);
+        &before[code.len()..]
     }
 
     pub fn is_same_program(

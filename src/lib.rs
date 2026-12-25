@@ -37,6 +37,7 @@ pub struct Options {
     pub indent_width: u32,
     /// The width lines wrap at, from 20 to 1000.
     pub column_width: u32,
+    pub remove_types: bool,
 }
 
 impl Default for Options {
@@ -45,6 +46,7 @@ impl Default for Options {
             indent_style: IndentStyle::Spaces,
             indent_width: 2,
             column_width: 80,
+            remove_types: false,
         }
     }
 }
@@ -65,7 +67,13 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
         return Err(Error::InvalidOptions);
     }
 
-    rewrite(source, |code| format_code(code, options))
+    rewrite(source, |code| {
+        if options.remove_types {
+            format_code(&types::remove(code)?, options)
+        } else {
+            format_code(code, options)
+        }
+    })
 }
 
 fn format_code(code: &str, options: Options) -> Result<String, Error> {

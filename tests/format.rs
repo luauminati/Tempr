@@ -18,6 +18,15 @@ fn assert_returns(source: &str, expected: &str) {
     );
 }
 
+fn assert_formats_without_types(source: &str, expected: &str) {
+    let options = Options {
+        remove_types: true,
+        ..Options::default()
+    };
+    assert_eq!(format(source, options).as_deref(), Ok(expected));
+    assert_formats(expected, expected);
+}
+
 macro_rules! fixture_tests {
     ($($name:ident: $file:literal,)*) => {
         $(
@@ -160,6 +169,7 @@ fn tabs_indent_at_the_configured_width() {
         indent_style: IndentStyle::Tabs,
         indent_width: 4,
         column_width: 20,
+        ..Options::default()
     };
 
     assert_eq!(
@@ -261,6 +271,46 @@ fn out_of_range_options_are_rejected() {
             ..Options::default()
         };
         assert_eq!(format("", options), Err(Error::InvalidOptions));
+    }
+}
+
+#[test]
+fn types_can_be_removed() {
+    assert_formats_without_types(
+        include_str!("fixtures/removed-types.luau"),
+        include_str!("fixtures/removed-types.formatted.luau"),
+    );
+}
+
+#[test]
+fn removed_types_leave_only_needed_parentheses() {
+    let cases = [
+        ("return (a :: T).b", "return a.b\n"),
+        ("return ((a :: any) :: T):b()", "return a:b()\n"),
+        ("return ({} :: T).b", "return ({}).b\n"),
+        ("return (a).b", "return (a).b\n"),
+        ("return f() :: T", "return (f())\n"),
+        ("f<<\nT\n>>(1)", "f(1)\n"),
+        ("return (f() :: any) :: T", "return (f())\n"),
+        ("return\n-- 1\nf() :: T, 1", "return\n  -- 1\n  f(),\n  1\n"),
+    ];
+
+    for (source, expected) in cases {
+        assert_formats_without_types(source, expected);
+    }
+}
+
+#[test]
+fn removed_types_still_separate_statements() {
+    let cases = [
+        ("a = b :: T\n(c or d)()", "a = b;\n(c or d)()\n"),
+        ("type T = U;(c or d)()", "(c or d)()\n"),
+        ("do type T = U;(c or d)() end", "do\n  (c or d)()\nend\n"),
+        ("export type T = U", "export type T = nil\n"),
+    ];
+
+    for (source, expected) in cases {
+        assert_formats_without_types(source, expected);
     }
 }
 
