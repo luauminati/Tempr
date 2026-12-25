@@ -52,7 +52,7 @@ fn render_checked(
 }
 
 fn find_redundant_groups(nodes: &mut [Node]) {
-    for index in 0..nodes.len() {
+    for index in (0..nodes.len()).rev() {
         let node = &nodes[index];
         let is_limiting = node.value != 0;
 

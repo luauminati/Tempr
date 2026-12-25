@@ -51,6 +51,7 @@ fn other_calls_keep_their_parentheses() {
         ("print(#'a')", "print(#\"a\")"),
         ("print(('a'):rep(2))", "print((\"a\"):rep(2))"),
         ("print((f()))", "print((f()))"),
+        ("((f())):g()", "f():g()"),
         ("print(({}).a)", "print(({}).a)"),
         ("type A = typeof('a')", "type A=typeof(\"a\")"),
         ("type A = ('a') -> ()", "type A=(\"a\")->()"),
@@ -90,6 +91,7 @@ fn spaces_stay_only_between_tokens_that_would_merge() {
         ),
         ("type A<T> = T", "type A<T> =T"),
         ("return `{ {} }{a}`", "return`{ {}}{a}`"),
+        ("return `{({})}`", "return`{ {}}`"),
         ("if (a) then return 'b' end", "if a then return\"b\"end"),
     ]);
 }
