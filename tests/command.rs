@@ -49,6 +49,13 @@ fn minify_options_remove_types_and_names() {
 }
 
 #[test]
+fn types_can_be_removed_without_minifying() {
+    let result = run(&["-", "--remove-types"], "local x: T = y :: T");
+
+    assert_eq!(result.stdout, b"local x = y\n");
+}
+
+#[test]
 fn check_reports_through_the_exit_code() {
     assert_eq!(run(&["-", "--check"], "return 1\n").status.code(), Some(0));
     assert_eq!(run(&["-", "--check"], "return  1").status.code(), Some(1));

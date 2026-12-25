@@ -9,7 +9,7 @@ INPUT with the extension .formatted.luau, or .minified.luau with --minify.
   -o, --output PATH     Where to write the result
   --minify              Make INPUT as short as possible instead of formatting it
   --rename-locals MODE  With --minify, rename locals: shortest or unique
-  --remove-types        With --minify, remove types
+  --remove-types        Remove types
   --check               Exit with 1 if INPUT would change, and write nothing
   --indent-type TYPE    spaces or tabs (default spaces)
   --indent-width N      Columns per level (default 2)
@@ -55,7 +55,10 @@ pub fn parse(
             "--rename-locals" => {
                 minify_options.rename_locals = Some(rename_mode(&value()?)?);
             }
-            "--remove-types" => minify_options.remove_types = true,
+            "--remove-types" => {
+                options.remove_types = true;
+                minify_options.remove_types = true;
+            }
             "-o" | "--output" => output = Some(value()?),
             "--indent-type" => options.indent_style = style(&value()?)?,
             "--indent-width" => options.indent_width = number(&value()?)?,
@@ -68,10 +71,8 @@ pub fn parse(
         }
     }
 
-    if !is_minify && minify_options != MinifyOptions::default() {
-        return Err(
-            "--rename-locals and --remove-types need --minify".to_owned()
-        );
+    if !is_minify && minify_options.rename_locals.is_some() {
+        return Err("--rename-locals needs --minify".to_owned());
     }
 
     Ok(Command::Rewrite(Request {
