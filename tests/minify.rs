@@ -344,6 +344,19 @@ fn syntax_errors_have_positions() {
 }
 
 #[test]
+fn return_types_in_parentheses_are_removed_whole() {
+    assert_minifies_with(
+        REMOVE_TYPES,
+        &[
+            ("function f(): (T) | {} end", "function f()end"),
+            ("function f(): (T)? g() end", "function f()g()end"),
+            ("type A = () -> (T)? a = 1", "a=1"),
+            ("local a: () -> (T)? = b", "local a=b"),
+        ],
+    );
+}
+
+#[test]
 fn short_names_never_hide_a_type_prefix() {
     assert_minifies_with(
         SHORTEST_NAMES,

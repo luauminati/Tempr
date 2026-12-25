@@ -10,6 +10,35 @@ namespace tempr
 namespace
 {
 
+// Finds where a type ends, since the location of (T)? as a return type, and of
+// everything that ends in one, stops at the parenthesis.
+class EndFinder : public AstVisitor
+{
+public:
+    Position end{0, 0};
+
+    using AstVisitor::visit;
+
+    bool visit(AstType* node) override
+    {
+        end = std::max(end, node->location.end);
+        return true;
+    }
+
+    bool visit(AstTypePack* node) override
+    {
+        end = std::max(end, node->location.end);
+        return true;
+    }
+};
+
+Position endOf(AstNode* type)
+{
+    EndFinder finder;
+    type->visit(&finder);
+    return finder.end;
+}
+
 class TypeCollector : public AstVisitor
 {
 public:
@@ -24,7 +53,7 @@ public:
 
     bool visit(AstStatTypeAlias* node) override
     {
-        return add(node->location);
+        return add({node->location.begin, std::max(node->location.end, endOf(node->type))});
     }
 
     bool visit(AstStatTypeFunction* node) override
@@ -54,12 +83,12 @@ public:
 
     bool visit(AstType* node) override
     {
-        return add(node->location);
+        return add({node->location.begin, endOf(node)});
     }
 
     bool visit(AstTypePack* node) override
     {
-        return add(node->location);
+        return add({node->location.begin, endOf(node)});
     }
 
     bool visit(AstExprFunction* node) override
@@ -80,7 +109,7 @@ public:
     bool visit(AstExprTypeAssertion* node) override
     {
         node->expr->visit(this);
-        add(node->annotation->location);
+        node->annotation->visit(this);
         spans.back().castStart = lines.offset(node->location.begin);
         return false;
     }
