@@ -344,6 +344,27 @@ fn syntax_errors_have_positions() {
 }
 
 #[test]
+fn removed_casts_still_end_conditionals() {
+    assert_minifies_with(
+        REMOVE_TYPES,
+        &[
+            (
+                "return if a then b else c :: T :: T and d",
+                "return(if a then b else c)and d",
+            ),
+            (
+                "return if a then b else c :: T and d",
+                "return if a then b else c and d",
+            ),
+            (
+                "return 1 + if a then b else c :: T :: T",
+                "return 1+(if a then b else c)",
+            ),
+        ],
+    );
+}
+
+#[test]
 fn return_types_in_parentheses_are_removed_whole() {
     assert_minifies_with(
         REMOVE_TYPES,

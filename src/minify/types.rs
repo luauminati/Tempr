@@ -75,10 +75,24 @@ fn append_export(syntax: &mut Syntax<'_>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether a cast also limits a call to one value, or ends a conditional that
+/// would otherwise go on with what follows:
+///
+/// ```lua
+/// local first = f() :: T
+/// local either = if a then b else c :: T :: T or d
+/// ```
 fn needs_parentheses(nodes: &[Node], cast: usize) -> bool {
-    nodes[cast].kind == NodeKind::Cast
-        && nodes[cast].value != 0
-        && nodes[cast + 1].kind != NodeKind::Group
+    if nodes[cast].kind != NodeKind::Cast {
+        return false;
+    }
+
+    let is_limiting = nodes[cast].value != 0;
+    match nodes[cast + 1].kind {
+        NodeKind::Group => false,
+        NodeKind::Conditional => true,
+        _ => is_limiting,
+    }
 }
 
 fn tokens_without_types<'a>(
