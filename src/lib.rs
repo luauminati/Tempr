@@ -6,6 +6,7 @@ mod minify;
 mod parser;
 mod printer;
 mod syntax;
+mod types;
 
 pub use error::Error;
 

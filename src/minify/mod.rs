@@ -1,12 +1,12 @@
 mod names;
 mod strings;
 mod tokens;
-mod types;
 
 use crate::{
     Error, MinifyOptions,
     parser::{Node, NodeKind},
     syntax::{Parentheses, Syntax, Token},
+    types,
 };
 use std::iter;
 use tokens::must_separate;
