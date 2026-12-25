@@ -9,7 +9,7 @@ pub fn must_separate(previous: &str, next: &str) -> bool {
         (b'-', b'-') | (b'[', b'[') | (b'>', b'=') => true,
         (b'{', b'{') => previous != "{",
         (_, b'.') => previous == ".." || is_number(previous),
-        _ => is_word_byte(last) && is_word_byte(first),
+        _ => is_word_byte(first) && (is_word_byte(last) || is_number(previous)),
     }
 }
 
@@ -32,6 +32,7 @@ mod tests {
         for (previous, next) in [
             ("local", "x"),
             ("1", "and"),
+            ("1.", "and"),
             ("-", "-"),
             ("[", "[[x]]"),
             (">", "="),
