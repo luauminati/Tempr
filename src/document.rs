@@ -1,5 +1,8 @@
 const UNBOUNDED: u32 = u32::MAX;
 
+const NODES_PER_TOKEN: usize = 2;
+const CHILDREN_PER_TOKEN: usize = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DocId(u32);
 
@@ -123,10 +126,10 @@ pub struct Document<'a> {
 pub struct SequenceStart(usize);
 
 impl<'a> Document<'a> {
-    pub fn new() -> Self {
+    pub fn with_capacity(tokens: usize) -> Self {
         let mut document = Self {
-            nodes: Vec::new(),
-            children: Vec::new(),
+            nodes: Vec::with_capacity(tokens * NODES_PER_TOKEN),
+            children: Vec::with_capacity(tokens * CHILDREN_PER_TOKEN),
             pending: Vec::new(),
         };
         document.clear();

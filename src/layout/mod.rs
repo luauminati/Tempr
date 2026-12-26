@@ -30,7 +30,7 @@ pub fn render(syntax: &Syntax<'_>, options: Options, pass: Pass) -> String {
         syntax,
         pass,
         position: 0,
-        document: Document::new(),
+        document: Document::with_capacity(syntax.tokens.len()),
     };
     layout.root(&mut printer);
 
