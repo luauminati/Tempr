@@ -7,18 +7,16 @@ mod parser;
 mod printer;
 mod syntax;
 mod types;
+mod worker;
 
 pub use error::Error;
+pub use worker::spawn_worker;
 
 use std::{ops::RangeInclusive, panic, thread};
 use syntax::{Parentheses, Syntax, Token};
 
 const INDENT_WIDTHS: RangeInclusive<u32> = 1..=16;
 const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
-
-/// The parser limits nesting to a depth that can still overflow the stack of
-/// a caller, above all without compiler optimizations.
-const STACK_SIZE: usize = 32 * 1024 * 1024;
 
 /// A comment that moves behind the code after it can let more code fit on the
 /// line, which takes another pass to notice.
@@ -157,14 +155,16 @@ fn rewrite(
     let (shebang, code) = split_shebang(source);
     let shebang_lines = u32::from(!shebang.is_empty());
 
-    let rewritten = thread::scope(|scope| {
-        thread::Builder::new()
-            .stack_size(STACK_SIZE)
-            .spawn_scoped(scope, || rewrite_code(code))
-            .map_err(|_| Error::ParserFailure)?
-            .join()
-            .unwrap_or_else(|panic| panic::resume_unwind(panic))
-    })
+    let rewritten = if worker::is_worker() {
+        rewrite_code(code)
+    } else {
+        thread::scope(|scope| {
+            spawn_worker(scope, || rewrite_code(code))
+                .map_err(|_| Error::ParserFailure)?
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic))
+        })
+    }
     .map_err(|error| error.below(shebang_lines))?;
 
     Ok(match shebang {

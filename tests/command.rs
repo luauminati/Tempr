@@ -185,6 +185,15 @@ fn lossy_options_keep_the_files_of_a_folder() {
 }
 
 #[test]
+fn deeply_nested_files_of_a_folder_do_not_overflow() {
+    let nested = format!("return {}1{}", "{".repeat(150), "}".repeat(150));
+    let folder = create_folder(&[("nested.luau", &nested)]);
+    let result = run(&[folder.path().to_str().unwrap()], "");
+
+    assert_eq!(result.status.code(), Some(0));
+}
+
+#[test]
 fn invalid_command_lines_are_reported() {
     for arguments in [
         &["-", "--column-width", "0"][..],

@@ -1,5 +1,6 @@
 use crate::{Request, files, rewrite};
 use std::{
+    cmp::Reverse,
     error::Error,
     fs, io,
     path::{Path, PathBuf},
@@ -28,7 +29,7 @@ pub fn run(
         .map_err(|error| format!("{}: {error}", request.input))?;
 
     // A large file that starts last would keep one thread busy alone.
-    sources.sort_unstable_by_key(|source| std::cmp::Reverse(source.size));
+    sources.sort_unstable_by_key(|source| Reverse(source.size));
 
     let threads = thread::available_parallelism()?.get().min(sources.len());
     let next = AtomicUsize::new(0);
@@ -46,13 +47,17 @@ pub fn run(
     };
 
     let mut outcomes = thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        let workers = (0..threads)
+            .map(|_| tempr::spawn_worker(scope, work))
+            .collect::<io::Result<Vec<_>>>()?;
 
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().expect("workers do not panic"))
-            .collect::<Vec<_>>()
-    });
+        Ok::<_, io::Error>(
+            workers
+                .into_iter()
+                .flat_map(|worker| worker.join().expect("workers do not panic"))
+                .collect::<Vec<_>>(),
+        )
+    })?;
     outcomes.sort_unstable_by(|(first, _), (second, _)| first.cmp(second));
 
     Ok(outcomes)
