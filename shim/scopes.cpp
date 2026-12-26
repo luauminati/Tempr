@@ -96,6 +96,15 @@ public:
     bool visit(AstStatClass* node) override
     {
         use(node->name, node->name->location);
+
+        for (const AstClassMember& member : node->members)
+        {
+            const AstClassMethod* method = member.get_if<AstClassMethod>();
+
+            if (method && method->function->args.size > 0 && method->function->args.data[0]->name == "self")
+                selfParameters.insert(method->function->args.data[0]);
+        }
+
         return true;
     }
 
@@ -146,6 +155,7 @@ public:
 private:
     const LineTable& lines;
     DenseHashMap<AstLocal*, uint32_t> indices;
+    DenseHashSet<AstLocal*> selfParameters;
     Position scopeEnd{0, 0};
 
     void statements(AstStatBlock* block)
@@ -159,10 +169,11 @@ private:
         declare(local, visible.begin, visible.end);
     }
 
-    // The names of exported locals are visible to other files.
+    // Other files see the names of exported locals, and the first parameter of
+    // a class method must be called self.
     void declare(AstLocal* local, Position visibleFrom, Position visibleUntil)
     {
-        if (!local->isExported)
+        if (!local->isExported && !selfParameters.contains(local))
         {
             indices[local] = uint32_t(scopes.locals.size());
             scopes.locals.push_back({lines.offset(visibleFrom), lines.offset(visibleUntil)});

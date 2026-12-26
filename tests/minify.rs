@@ -387,3 +387,28 @@ fn short_names_never_hide_a_type_prefix() {
         )],
     );
 }
+
+#[test]
+fn classes_keep_the_names_they_need() {
+    assert_minifies_with(
+        MinifyOptions {
+            remove_types: true,
+            ..SHORTEST_NAMES
+        },
+        &[
+            (
+                "class Point public x: number \
+                 function __init(self, x: number) self.x = x end end",
+                "class Point public x function __init(self,a)self.x=a end end",
+            ),
+            (
+                "class Point function at(x) return x end end",
+                "class Point function at(a)return a end end",
+            ),
+            (
+                "local base = 1 open class A end class B extends A end",
+                "local a=1 open class A end class B extends A end",
+            ),
+        ],
+    );
+}

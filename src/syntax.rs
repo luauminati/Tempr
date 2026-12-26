@@ -20,7 +20,7 @@ pub struct Token<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Binding {
     None,
-    /// Also an exported local, whose name other files use.
+    /// Also a local whose name must stay, such as an exported one.
     Global,
     Local(usize),
 }
