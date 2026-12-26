@@ -88,7 +88,7 @@ const SHARED_NODES: [Node<'static>; 10] = [
     text(","),
 ];
 
-const fn text(text: &'static str) -> Node<'static> {
+const fn text(text: &str) -> Node<'_> {
     let width = text.len() as u32;
 
     Node {
@@ -144,6 +144,11 @@ impl<'a> Document<'a> {
     }
 
     pub fn text(&mut self, text: &'a str) -> DocId {
+        // Nearly all text is short, where one plain loop beats two searches.
+        if text.bytes().all(|byte| byte.is_ascii() && byte != b'\n') {
+            return self.add(self::text(text));
+        }
+
         let newline = text.find('\n');
         let prefix = text_width(&text[..newline.unwrap_or(text.len())]);
 
@@ -250,7 +255,7 @@ impl<'a> Document<'a> {
         let mut sequence = self.nodes[DocId::EMPTY.0 as usize];
 
         for item in self.pending.drain(start.0..) {
-            let node = self.nodes[item.0 as usize];
+            let node = &self.nodes[item.0 as usize];
             sequence.flat = sequence.flat.saturating_add(node.flat);
 
             if !sequence.can_break {

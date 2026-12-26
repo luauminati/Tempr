@@ -210,9 +210,11 @@ impl<'a> Printer<'a> {
 
         self.start_line();
         self.output.push_str(text);
-        self.column = match text.rfind('\n') {
-            Some(newline) => text_width(&text[newline + 1..]),
-            None => self.column + node.flat,
+        self.column = if node.is_multiline() {
+            let last_line = text.rsplit('\n').next().unwrap_or(text);
+            text_width(last_line)
+        } else {
+            self.column + node.flat
         };
     }
 
