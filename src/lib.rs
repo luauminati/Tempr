@@ -82,6 +82,10 @@ fn format_code(code: &str, options: Options) -> Result<String, Error> {
     let mut formatted = layout::render(&syntax, options, code.len());
 
     for _ in 1..MAX_PASSES {
+        if formatted == code {
+            return Ok(formatted);
+        }
+
         let result = parse_unchanged(&formatted, &syntax)?;
         if !has_comments {
             return Ok(formatted);
