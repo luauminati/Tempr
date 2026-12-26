@@ -1,4 +1,4 @@
-use super::{Children, DocId, Layout, Printer, Token};
+use super::{Children, DocId, Layout, Pass, Printer, Token};
 
 impl<'s> Layout<'s> {
     pub(super) fn root(&mut self, printer: &mut Printer<'s>) {
@@ -17,7 +17,7 @@ impl<'s> Layout<'s> {
                 } else if let Some(statement) =
                     layout.next_child(&mut statements)
                 {
-                    layout.statement(statement);
+                    layout.block_statement(statement);
                 } else {
                     layout.token();
                 }
@@ -27,6 +27,36 @@ impl<'s> Layout<'s> {
             printer.print_line(&self.document, line);
             self.document.clear();
         }
+    }
+
+    fn block_statement(&mut self, statement: usize) {
+        if self.pass != Pass::Again || !self.copy(statement) {
+            self.statement(statement);
+        }
+    }
+
+    /// Copies a statement, unless a comment is in or beside it.
+    fn copy(&mut self, statement: usize) -> bool {
+        let end = self.node(statement).offset as usize;
+        let tokens = &self.syntax.tokens[self.position..];
+        let count = tokens
+            .iter()
+            .position(|token| token.start >= end || token.is_comment())
+            .unwrap_or(tokens.len());
+        let is_whole = tokens
+            .get(count)
+            .is_none_or(|next| next.start >= end && next.starts_line);
+
+        if count == 0 || !is_whole {
+            return false;
+        }
+
+        let text = &self.syntax.source[tokens[0].start..end];
+        let indentation = self.syntax.indentation(&tokens[0]).len();
+        let copied = self.document.copied(text, indentation as u32);
+        self.push(copied);
+        self.position += count;
+        true
     }
 
     pub(super) fn block(&mut self, mut statements: Children) {
@@ -54,7 +84,7 @@ impl<'s> Layout<'s> {
                     layout.next_child(&mut statements)
                 {
                     layout.push(DocId::HARD_LINE);
-                    layout.statement(statement);
+                    layout.block_statement(statement);
                 }
             }
         });

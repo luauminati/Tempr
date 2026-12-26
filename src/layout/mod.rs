@@ -16,24 +16,33 @@ use crate::{
     syntax::{Syntax, Token},
 };
 
-pub fn render(
-    syntax: &Syntax<'_>,
-    options: Options,
-    capacity: usize,
-) -> String {
-    let mut printer = Printer::new(options, capacity);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pass {
+    First,
+    /// Only comments can still move in formatted code, so statements without
+    /// any are copied.
+    Again,
+}
+
+pub fn render(syntax: &Syntax<'_>, options: Options, pass: Pass) -> String {
+    let mut printer = Printer::new(options, syntax.source.len());
     let mut layout = Layout {
         syntax,
+        pass,
         position: 0,
         document: Document::new(),
     };
-
     layout.root(&mut printer);
+
+    if printer.has_moved_copies() {
+        return render(syntax, options, Pass::First);
+    }
     printer.finish()
 }
 
 struct Layout<'s> {
     syntax: &'s Syntax<'s>,
+    pass: Pass,
     position: usize,
     document: Document<'s>,
 }

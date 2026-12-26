@@ -12,6 +12,7 @@ mod worker;
 pub use error::Error;
 pub use worker::spawn_worker;
 
+use layout::Pass;
 use std::{ops::RangeInclusive, panic, thread};
 use syntax::{Parentheses, Syntax, Token};
 
@@ -77,7 +78,7 @@ pub fn format(source: &str, options: Options) -> Result<String, Error> {
 fn format_code(code: &str, options: Options) -> Result<String, Error> {
     let syntax = Syntax::for_formatting(code)?;
     let has_comments = syntax.tokens.iter().any(Token::is_comment);
-    let mut formatted = layout::render(&syntax, options, code.len());
+    let mut formatted = layout::render(&syntax, options, Pass::First);
 
     for _ in 1..MAX_PASSES {
         if formatted == code {
@@ -89,7 +90,7 @@ fn format_code(code: &str, options: Options) -> Result<String, Error> {
             return Ok(formatted);
         }
 
-        let next = layout::render(&result, options, formatted.len());
+        let next = layout::render(&result, options, Pass::Again);
         if next == formatted {
             return Ok(formatted);
         }

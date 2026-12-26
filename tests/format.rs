@@ -327,3 +327,25 @@ fn moved_comments_leave_a_settled_layout() {
         assert_formats(source, expected);
     }
 }
+
+#[test]
+fn moved_comments_take_whole_blocks_along() {
+    let options = Options {
+        column_width: 30,
+        ..Options::default()
+    };
+    let source = "proptab.vec3compsum = function -- 1
+(vec: vector) if a then b() end end";
+    let expected = "\
+proptab.vec3compsum =
+  function( -- 1
+    vec: vector
+  )
+    if a then
+      b()
+    end
+  end
+";
+
+    assert_eq!(format(source, options).as_deref(), Ok(expected));
+}

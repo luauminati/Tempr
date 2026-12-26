@@ -18,6 +18,7 @@ pub struct Printer<'a> {
     column: u32,
     level: u32,
     is_line_empty: bool,
+    has_moved_copies: bool,
     /// Comments that go behind the line, or below it after the first.
     comments: Vec<&'a str>,
     /// An explicit stack, so nesting cannot overflow the thread's.
@@ -32,6 +33,7 @@ impl<'a> Printer<'a> {
             column: 0,
             level: 0,
             is_line_empty: true,
+            has_moved_copies: false,
             comments: Vec::new(),
             pending: Vec::new(),
         }
@@ -39,6 +41,12 @@ impl<'a> Printer<'a> {
 
     pub fn finish(self) -> String {
         self.output
+    }
+
+    /// Whether copied lines ended up at a level other than their own, which
+    /// leaves the lines after the first one in the wrong column.
+    pub fn has_moved_copies(&self) -> bool {
+        self.has_moved_copies
     }
 
     pub fn blank_line(&mut self) {
@@ -68,6 +76,11 @@ impl<'a> Printer<'a> {
         match node.kind {
             Kind::Text(text) => self.write_text(text, node),
             Kind::Comment(text) => self.comments.push(text),
+            Kind::Copied { text, indentation } => {
+                self.start_line();
+                self.has_moved_copies |= self.indentation() != indentation;
+                self.output.push_str(text);
+            }
             Kind::Line { flat } if frame.is_flat => {
                 self.write_text(flat, node);
             }
@@ -223,17 +236,20 @@ impl<'a> Printer<'a> {
             return;
         }
 
-        let level = self.level as usize;
         self.is_line_empty = false;
+        let character = match self.options.indent_style {
+            IndentStyle::Tabs => '\t',
+            IndentStyle::Spaces => ' ',
+        };
+        let count = self.indentation() as usize;
+        self.output.extend(iter::repeat_n(character, count));
+    }
 
+    /// The characters before the current line.
+    fn indentation(&self) -> u32 {
         match self.options.indent_style {
-            IndentStyle::Tabs => {
-                self.output.extend(iter::repeat_n('\t', level));
-            }
-            IndentStyle::Spaces => {
-                let width = level * self.options.indent_width as usize;
-                self.output.extend(iter::repeat_n(' ', width));
-            }
+            IndentStyle::Tabs => self.level,
+            IndentStyle::Spaces => self.indent_width(self.level),
         }
     }
 

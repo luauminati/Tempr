@@ -24,6 +24,10 @@ impl DocId {
 pub enum Kind<'a> {
     Text(&'a str),
     Comment(&'a str),
+    Copied {
+        text: &'a str,
+        indentation: u32,
+    },
     Line {
         flat: &'static str,
     },
@@ -164,6 +168,14 @@ impl<'a> Document<'a> {
     pub fn comment(&mut self, text: &'a str) -> DocId {
         self.add(Node {
             kind: Kind::Comment(text),
+            ..self.node(DocId::HARD_LINE)
+        })
+    }
+
+    /// Lines that are laid out already and must be followed by a newline.
+    pub fn copied(&mut self, text: &'a str, indentation: u32) -> DocId {
+        self.add(Node {
+            kind: Kind::Copied { text, indentation },
             ..self.node(DocId::HARD_LINE)
         })
     }
