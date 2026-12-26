@@ -20,17 +20,35 @@ impl<'s> Layout<'s> {
     ///   :second()
     /// ```
     pub(super) fn chain(&mut self, index: usize) {
-        let mut nodes = Vec::new();
         let mut head = index;
+        let mut links = 0;
+        let mut names = 0;
 
         while is_suffix(self.kind(head)) {
-            nodes.push(head);
+            links += usize::from(self.is_link(head, index));
+            names += usize::from(is_name(self.kind(head)));
             head += 1;
         }
 
+        let nodes = (index..head).rev();
         let is_inlinable = self.is_short_name(head);
+
+        if links < MIN_LINKS || is_inlinable && names == MIN_LINKS {
+            self.expression(head);
+            for node in nodes {
+                self.suffix(node);
+            }
+            return;
+        }
+
         let head = self.build(|layout| layout.expression(head));
-        let suffixes = self.suffixes(&nodes);
+        let suffixes: Vec<_> = nodes
+            .map(|node| Suffix {
+                document: self.build(|layout| layout.suffix(node)),
+                is_link: self.is_link(node, index),
+                is_call: self.kind(node) == NodeKind::Call,
+            })
+            .collect();
 
         let inline = self.build(|layout| {
             layout.push(head);
@@ -39,20 +57,8 @@ impl<'s> Layout<'s> {
             }
         });
 
-        let links = suffixes.iter().filter(|suffix| suffix.is_link).count();
-        let names = nodes
-            .iter()
-            .filter(|node| is_name(self.kind(**node)))
-            .count();
-        let is_short = links < MIN_LINKS || is_inlinable && names == MIN_LINKS;
-
-        if is_short {
-            self.push(inline);
-            return;
-        }
-
         let stacked = self.stacked_chain(head, &suffixes, is_inlinable);
-        let prefix = self.chain_prefix(head, &suffixes, nodes[0]);
+        let prefix = self.chain_prefix(head, &suffixes, index);
         let chain = self.document.choice(inline, prefix, stacked);
         self.push(chain);
     }
@@ -65,25 +71,14 @@ impl<'s> Layout<'s> {
                     .starts_with(|first: char| first.is_ascii_uppercase()))
     }
 
-    fn suffixes(&mut self, nodes: &[usize]) -> Vec<Suffix> {
-        (0..nodes.len())
-            .rev()
-            .map(|position| {
-                let kind = self.kind(nodes[position]);
-                let is_called = position > 0
-                    && matches!(
-                        self.kind(nodes[position - 1]),
-                        NodeKind::Call | NodeKind::Instantiate
-                    );
-
-                Suffix {
-                    document: self
-                        .build(|layout| layout.suffix(nodes[position])),
-                    is_link: is_name(kind) && is_called,
-                    is_call: kind == NodeKind::Call,
-                }
-            })
-            .collect()
+    /// Whether a node of the chain that starts at `chain` is a called name.
+    fn is_link(&self, node: usize, chain: usize) -> bool {
+        is_name(self.kind(node))
+            && node > chain
+            && matches!(
+                self.kind(node - 1),
+                NodeKind::Call | NodeKind::Instantiate
+            )
     }
 
     fn suffix(&mut self, index: usize) {
