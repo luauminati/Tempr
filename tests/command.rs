@@ -1,6 +1,7 @@
 use std::{
     fs,
     io::Write,
+    path::Path,
     process::{Command, Output, Stdio},
 };
 
@@ -87,6 +88,100 @@ fn invalid_syntax_keeps_the_destination() {
 
     assert!(run(&["-", "-o", path], "return  1").status.success());
     assert_eq!(fs::read_to_string(&output).unwrap(), "return 1\n");
+}
+
+fn create_folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+
+    for (name, contents) in files {
+        let path = folder.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+    folder
+}
+
+fn read(folder: &Path, name: &str) -> String {
+    fs::read_to_string(folder.join(name)).unwrap()
+}
+
+#[test]
+fn folders_are_formatted_in_place() {
+    let folder = create_folder(&[
+        ("first.luau", "return  1"),
+        ("nested/second.lua", "return  2"),
+        ("notes.txt", "return  3"),
+        (".hidden/third.luau", "return  4"),
+    ]);
+    let result = run(&[folder.path().to_str().unwrap()], "");
+
+    assert_eq!(result.status.code(), Some(0));
+    assert_eq!(read(folder.path(), "first.luau"), "return 1\n");
+    assert_eq!(read(folder.path(), "nested/second.lua"), "return 2\n");
+    assert_eq!(read(folder.path(), "notes.txt"), "return  3");
+    assert_eq!(read(folder.path(), ".hidden/third.luau"), "return  4");
+}
+
+#[test]
+fn folders_can_be_written_elsewhere() {
+    let folder = create_folder(&[
+        ("first.luau", "return  1"),
+        ("nested/second.luau", "return 2\n"),
+    ]);
+    let output = tempfile::tempdir().unwrap();
+    let output = output.path().join("output");
+    let arguments = [
+        folder.path().to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+    ];
+
+    assert_eq!(run(&arguments, "").status.code(), Some(0));
+    assert_eq!(read(folder.path(), "first.luau"), "return  1");
+    assert_eq!(read(&output, "first.luau"), "return 1\n");
+    assert_eq!(read(&output, "nested/second.luau"), "return 2\n");
+}
+
+#[test]
+fn check_lists_the_files_of_a_folder_that_would_change() {
+    let folder = create_folder(&[
+        ("changed.luau", "return  1"),
+        ("unchanged.luau", "return 2\n"),
+    ]);
+    let result = run(&[folder.path().to_str().unwrap(), "--check"], "");
+    let changed = folder.path().join("changed.luau");
+    let listed = String::from_utf8(result.stdout).unwrap();
+
+    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(listed.trim_end(), changed.to_str().unwrap());
+    assert_eq!(read(folder.path(), "changed.luau"), "return  1");
+}
+
+#[test]
+fn invalid_files_do_not_stop_a_folder() {
+    let folder = create_folder(&[
+        ("invalid.luau", "local ="),
+        ("valid.luau", "return  1"),
+    ]);
+    let result = run(&[folder.path().to_str().unwrap()], "");
+    let errors = String::from_utf8(result.stderr).unwrap();
+
+    assert_eq!(result.status.code(), Some(2));
+    assert!(errors.contains("invalid.luau"));
+    assert_eq!(read(folder.path(), "invalid.luau"), "local =");
+    assert_eq!(read(folder.path(), "valid.luau"), "return 1\n");
+}
+
+#[test]
+fn lossy_options_keep_the_files_of_a_folder() {
+    let folder = create_folder(&[("typed.luau", "local x: T = 1\n")]);
+
+    for option in ["--minify", "--remove-types"] {
+        let result = run(&[folder.path().to_str().unwrap(), option], "");
+
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(read(folder.path(), "typed.luau"), "local x: T = 1\n");
+    }
 }
 
 #[test]

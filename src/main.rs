@@ -1,10 +1,13 @@
 mod arguments;
 mod files;
+mod folder;
 
 use arguments::{Command, Request};
 use files::STANDARD_STREAM;
+use folder::Outcome;
 use std::{error::Error, path::Path, process::ExitCode};
 
+const CHANGED_CODE: u8 = 1;
 const FAILURE_CODE: u8 = 2;
 
 fn main() -> ExitCode {
@@ -26,20 +29,70 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
         Command::Rewrite(request) => request,
     };
 
-    let source = files::read(&request.input)?;
-    let result = if request.is_minify {
-        tempr::minify(&source, request.minify_options)
+    if Path::new(&request.input).is_dir() {
+        rewrite_folder(&request)
     } else {
-        tempr::format(&source, request.options)
+        rewrite_file(&request)
     }
-    .map_err(|error| format!("{}: {error}", request.input))?;
+}
+
+fn rewrite_file(request: &Request) -> Result<ExitCode, Box<dyn Error>> {
+    let source = files::read(&request.input)?;
+    let result = rewrite(&source, request)
+        .map_err(|error| format!("{}: {error}", request.input))?;
 
     if request.is_check {
-        return Ok(ExitCode::from(u8::from(source != result)));
+        return Ok(check_code(source != result));
     }
 
-    files::write(&output_path(&request), &result)?;
+    files::write(&output_path(request), &result)?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn rewrite_folder(request: &Request) -> Result<ExitCode, Box<dyn Error>> {
+    let is_lossy = request.is_minify || request.options.remove_types;
+    if is_lossy && request.output.is_none() && !request.is_check {
+        return Err("--minify and --remove-types need --output for a folder, \
+             to keep its files"
+            .into());
+    }
+
+    let mut has_changes = false;
+    let mut has_failures = false;
+
+    for (path, outcome) in folder::run(request)? {
+        match outcome {
+            Outcome::Unchanged => {}
+            Outcome::Changed => {
+                has_changes = true;
+                if request.is_check {
+                    println!("{}", path.display());
+                }
+            }
+            Outcome::Failed(error) => {
+                has_failures = true;
+                eprintln!("tempr: {}: {error}", path.display());
+            }
+        }
+    }
+
+    Ok(if has_failures {
+        ExitCode::from(FAILURE_CODE)
+    } else {
+        check_code(request.is_check && has_changes)
+    })
+}
+
+fn check_code(has_changes: bool) -> ExitCode {
+    ExitCode::from(if has_changes { CHANGED_CODE } else { 0 })
+}
+
+fn rewrite(source: &str, request: &Request) -> Result<String, tempr::Error> {
+    if request.is_minify {
+        tempr::minify(source, request.minify_options)
+    } else {
+        tempr::format(source, request.options)
+    }
 }
 
 fn output_path(request: &Request) -> String {

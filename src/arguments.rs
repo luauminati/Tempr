@@ -6,11 +6,15 @@ tempr INPUT [-o OUTPUT]
 INPUT and OUTPUT may be '-' for standard input and output. OUTPUT defaults to
 INPUT with the extension .formatted.luau, or .minified.luau with --minify.
 
+If INPUT is a folder, every .luau and .lua file in it is formatted in place, or
+into the folder OUTPUT. Folders whose names start with a dot are skipped.
+
   -o, --output PATH     Where to write the result
   --minify              Make INPUT as short as possible instead of formatting it
   --rename-locals MODE  With --minify, rename locals: shortest or unique
   --remove-types        Remove types
-  --check               Exit with 1 if INPUT would change, and write nothing
+  --check               Exit with 1 if INPUT would change, and write nothing;
+                        lists the files of a folder that would
   --indent-type TYPE    spaces or tabs (default spaces)
   --indent-width N      Columns per level (default 2)
   --column-width N      Wrapping width (default 80)
