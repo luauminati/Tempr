@@ -76,11 +76,6 @@ public:
         return false;
     }
 
-    bool visit(AstStatClass*) override
-    {
-        return false;
-    }
-
     bool visit(AstType* node) override
     {
         return add({node->location.begin, endOf(node)});

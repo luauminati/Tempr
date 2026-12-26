@@ -58,6 +58,7 @@ fixture_tests! {
     types: "types",
     long_types: "long-types",
     luau_extensions: "extensions",
+    classes: "classes",
 }
 
 #[test]
@@ -289,6 +290,7 @@ fn removed_types_leave_only_needed_parentheses() {
         ("return ((a :: any) :: T):b()", "return a:b()\n"),
         ("return ({} :: T).b", "return ({}).b\n"),
         ("return (a).b", "return (a).b\n"),
+        ("class A public b: T end", "class A\n  public b\nend\n"),
         ("return f() :: T", "return (f())\n"),
         ("f<<\nT\n>>(1)", "f(1)\n"),
         ("return (f() :: any) :: T", "return (f())\n"),

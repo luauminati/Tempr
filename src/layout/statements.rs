@@ -39,6 +39,17 @@ impl<'s> Layout<'s> {
             NodeKind::FunctionStatement | NodeKind::TypeFunction => {
                 self.function_statement(children);
             }
+            NodeKind::Class => self.class(children),
+            NodeKind::ClassProperty => {
+                self.word();
+                self.binding(&mut children);
+            }
+            NodeKind::ClassMethod => {
+                if self.peek() == "public" {
+                    self.word();
+                }
+                self.function_statement(children);
+            }
             NodeKind::TypeAlias => self.type_alias(children),
             NodeKind::Verbatim => self.verbatim(index),
             _ => self.token(),
@@ -63,6 +74,7 @@ impl<'s> Layout<'s> {
                 | NodeKind::NumericFor
                 | NodeKind::GenericFor
                 | NodeKind::FunctionStatement
+                | NodeKind::Class
         )
     }
 
@@ -247,6 +259,23 @@ impl<'s> Layout<'s> {
                 | NodeKind::Binary
                 | NodeKind::Conditional
         )
+    }
+
+    fn class(&mut self, mut children: Children) {
+        while self.peek() != "class" {
+            self.word();
+        }
+        self.word();
+        self.token();
+
+        if self.peek() == "extends" {
+            self.space();
+            self.word();
+            let parent = self.child(&mut children);
+            self.expression(parent);
+        }
+
+        self.block_until_end(children);
     }
 
     fn type_alias(&mut self, mut children: Children) {

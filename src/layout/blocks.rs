@@ -88,6 +88,16 @@ impl<'s> Layout<'s> {
         }
     }
 
+    pub(super) fn block_until_end(&mut self, statements: Children) {
+        if statements.is_empty() && !self.at_comment() {
+            self.space();
+        } else {
+            self.block(statements);
+            self.push(DocId::HARD_LINE);
+        }
+        self.token();
+    }
+
     pub(super) fn block_until_keyword(&mut self, block: usize) {
         self.block(self.children(block));
         self.push(DocId::HARD_LINE);

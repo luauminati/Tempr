@@ -41,14 +41,7 @@ impl<'s> Layout<'s> {
         self.signature(&mut children);
 
         let body = self.child(&mut children);
-        let has_comment = self.at_comment();
-
-        if self.children(body).is_empty() && !has_comment {
-            self.space();
-            self.token();
-        } else {
-            self.block_until_keyword(body);
-        }
+        self.block_until_end(self.children(body));
     }
 
     fn signature(&mut self, children: &mut Children) {

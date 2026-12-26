@@ -320,6 +320,22 @@ public:
         return false;
     }
 
+    bool visit(AstStatClass* node) override
+    {
+        add(
+            NodeKind::Class,
+            [&]
+            {
+                if (node->super)
+                    node->super->visit(this);
+
+                for (const AstClassMember& member : node->members)
+                    classMember(member);
+            }
+        );
+        return false;
+    }
+
     bool visit(AstStat* node) override
     {
         return verbatim(node);
@@ -672,6 +688,26 @@ private:
     void group(NodeKind kind, AstExprGroup* node, const Children& children, bool isLimiting = false)
     {
         add(kind, children, isLimiting, lines.offset(node->location.begin) + 1);
+    }
+
+    void classMember(const AstClassMember& member)
+    {
+        if (const AstClassMethod* method = member.get_if<AstClassMethod>())
+        {
+            add(NodeKind::ClassMethod, method->function);
+            return;
+        }
+
+        const AstClassProperty* property = member.get_if<AstClassProperty>();
+
+        add(
+            NodeKind::ClassProperty,
+            [&]
+            {
+                if (property->ty)
+                    property->ty->visit(this);
+            }
+        );
     }
 
     void binding(AstLocal* local)

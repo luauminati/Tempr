@@ -38,6 +38,7 @@ enum class NodeKind : uint32_t
     Assignment,
     CallStatement,
     FunctionStatement,
+    Class,
     TypeAlias,
     TypeFunction,
 
@@ -60,6 +61,8 @@ enum class NodeKind : uint32_t
     Cast,
     Conditional,
     InterpolatedString,
+    ClassProperty,
+    ClassMethod,
 
     TypeReference,
     TypeSingleton,

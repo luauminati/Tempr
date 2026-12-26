@@ -38,7 +38,7 @@ void enableLuauFlags()
         []
         {
             for (FValue<bool>* flag = FValue<bool>::list; flag; flag = flag->next)
-                if (strncmp(flag->name, "Luau", 4) == 0)
+                if (strncmp(flag->name, "Luau", 4) == 0 || strcmp(flag->name, "DebugLuauUserDefinedClasses") == 0)
                     flag->value = true;
         }
     );
