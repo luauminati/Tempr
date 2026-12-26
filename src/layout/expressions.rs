@@ -173,7 +173,7 @@ impl<'s> Layout<'s> {
         });
 
         let [_, last] = self.operand_pair(index);
-        let prefix = if self.is_container(last) {
+        let prefix = if self.breaks_inside(last) {
             self.document.node(inline).prefix
         } else {
             let rest = self.document.node(rest).flat;

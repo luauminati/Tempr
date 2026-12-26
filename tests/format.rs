@@ -349,3 +349,16 @@ proptab.vec3compsum =
 
     assert_eq!(format(source, options).as_deref(), Ok(expected));
 }
+
+#[test]
+fn wrapped_tables_do_not_change_the_operators_around_them() {
+    let options = Options {
+        column_width: 22,
+        ..Options::default()
+    };
+    let expected = "assert(f({ 1 }) < f({\n  1,\n  2,\n  3,\n}))\n";
+
+    let result = format("assert(f({1}) < f({1,2,3}))", options).unwrap();
+    assert_eq!(result, expected);
+    assert_eq!(format(&result, options).as_deref(), Ok(expected));
+}
