@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace tempr
+namespace shim
 {
 
 enum class TokenKind : uint32_t
@@ -129,4 +129,4 @@ struct Parsed
     uint32_t errorColumn = 0;
 };
 
-} // namespace tempr
+} // namespace shim

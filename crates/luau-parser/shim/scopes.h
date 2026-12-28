@@ -7,7 +7,7 @@
 
 #include <vector>
 
-namespace tempr
+namespace shim
 {
 
 struct Scopes
@@ -18,4 +18,4 @@ struct Scopes
 
 Scopes collectScopes(Luau::AstStatBlock* root, const LineTable& lines);
 
-} // namespace tempr
+} // namespace shim

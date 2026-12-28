@@ -28,13 +28,13 @@ struct RawParsed {
 }
 
 unsafe extern "C" {
-    fn tempr_parse(
+    fn luau_shim_parse(
         source: *const c_char,
         size: usize,
         has_scopes: bool,
     ) -> *const RawParsed;
 
-    fn tempr_free(parsed: *const RawParsed);
+    fn luau_shim_free(parsed: *const RawParsed);
 }
 
 pub struct Parsed(NonNull<RawParsed>);
@@ -44,7 +44,7 @@ impl Parsed {
         // SAFETY: the shim reads exactly source.len() bytes, keeps no
         // pointer to them and returns null or a result this value owns.
         let parsed = unsafe {
-            tempr_parse(
+            luau_shim_parse(
                 source.as_ptr().cast(),
                 source.len(),
                 detail == Detail::Scopes,
@@ -116,7 +116,7 @@ impl Parsed {
 impl Drop for Parsed {
     fn drop(&mut self) {
         // SAFETY: the shim allocated this result and it is freed only here.
-        unsafe { tempr_free(self.0.as_ptr()) }
+        unsafe { luau_shim_free(self.0.as_ptr()) }
     }
 }
 

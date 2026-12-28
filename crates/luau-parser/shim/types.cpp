@@ -4,7 +4,7 @@
 
 using namespace Luau;
 
-namespace tempr
+namespace shim
 {
 
 namespace
@@ -160,4 +160,4 @@ std::vector<TypeSpan> collectTypes(AstStatBlock* root, const LineTable& lines)
     return std::move(collector.spans);
 }
 
-} // namespace tempr
+} // namespace shim

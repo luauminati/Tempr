@@ -6,7 +6,7 @@
 
 using namespace Luau;
 
-namespace tempr
+namespace shim
 {
 
 namespace
@@ -198,4 +198,4 @@ Scopes collectScopes(AstStatBlock* root, const LineTable& lines)
     return std::move(collector.scopes);
 }
 
-} // namespace tempr
+} // namespace shim

@@ -6,7 +6,7 @@
 #include <cstring>
 #include <vector>
 
-namespace tempr
+namespace shim
 {
 
 class LineTable
@@ -33,4 +33,4 @@ private:
     std::vector<uint32_t> starts{0};
 };
 
-} // namespace tempr
+} // namespace shim

@@ -7,9 +7,9 @@
 
 #include <vector>
 
-namespace tempr
+namespace shim
 {
 
 std::vector<Node> collectNodes(Luau::AstStatBlock* root, const LineTable& lines);
 
-} // namespace tempr
+} // namespace shim

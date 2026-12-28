@@ -16,7 +16,7 @@
 #include <vector>
 
 using namespace Luau;
-using namespace tempr;
+using namespace shim;
 
 namespace
 {
@@ -123,8 +123,8 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScop
 } // namespace
 
 // Returns null if parsing threw, since no exception may cross the C boundary.
-// Free the result with tempr_free.
-extern "C" const Parsed* tempr_parse(const char* source, size_t size, bool hasScopes)
+// Free the result with luau_shim_free.
+extern "C" const Parsed* luau_shim_parse(const char* source, size_t size, bool hasScopes)
 {
     try
     {
@@ -136,7 +136,7 @@ extern "C" const Parsed* tempr_parse(const char* source, size_t size, bool hasSc
     }
 }
 
-extern "C" void tempr_free(const Parsed* parsed)
+extern "C" void luau_shim_free(const Parsed* parsed)
 {
     delete static_cast<const OwnedParsed*>(parsed);
 }

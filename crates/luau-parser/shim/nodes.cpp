@@ -5,7 +5,7 @@
 
 using namespace Luau;
 
-namespace tempr
+namespace shim
 {
 
 namespace
@@ -866,4 +866,4 @@ std::vector<Node> collectNodes(AstStatBlock* root, const LineTable& lines)
     return nodes;
 }
 
-} // namespace tempr
+} // namespace shim

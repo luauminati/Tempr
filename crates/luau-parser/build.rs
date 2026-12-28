@@ -41,7 +41,7 @@ fn main() {
         }
     }
 
-    build.compile("tempr_parser");
+    build.compile("luau_parser");
 
     for directory in ["shim", "vendor"] {
         println!("cargo::rerun-if-changed={directory}");
