@@ -11,10 +11,10 @@ mod types;
 use crate::{
     Options,
     document::{DocId, Document},
-    parser::{Node, NodeKind, TokenKind},
     printer::Printer,
     syntax::{Syntax, Token},
 };
+use luau_parser::flat::{Node, NodeKind, TokenKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Pass {

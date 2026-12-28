@@ -46,3 +46,16 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<luau_parser::Error> for Error {
+    fn from(error: luau_parser::Error) -> Self {
+        match error {
+            luau_parser::Error::Syntax(error) => Self::Syntax {
+                line: error.line,
+                column: error.column,
+                message: error.message,
+            },
+            _ => Self::ParserFailure,
+        }
+    }
+}

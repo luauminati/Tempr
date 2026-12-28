@@ -1,12 +1,9 @@
+use luau_parser::STACK_SIZE;
 use std::{
     cell::Cell,
     io,
     thread::{self, Scope, ScopedJoinHandle},
 };
-
-/// The parser limits nesting to a depth that can still overflow the stack of
-/// a caller, above all without compiler optimizations.
-const STACK_SIZE: usize = 32 * 1024 * 1024;
 
 thread_local! {
     static IS_WORKER: Cell<bool> = const { Cell::new(false) };

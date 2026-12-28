@@ -43,8 +43,6 @@ impl<'a> Printer<'a> {
         self.output
     }
 
-    /// Whether copied lines ended up at a level other than their own, which
-    /// leaves the lines after the first one in the wrong column.
     pub fn has_moved_copies(&self) -> bool {
         self.has_moved_copies
     }
@@ -245,7 +243,6 @@ impl<'a> Printer<'a> {
         self.output.extend(iter::repeat_n(character, count));
     }
 
-    /// The characters before the current line.
     fn indentation(&self) -> u32 {
         match self.options.indent_style {
             IndentStyle::Tabs => self.level,
@@ -254,8 +251,6 @@ impl<'a> Printer<'a> {
     }
 
     fn newline(&mut self, level: u32) {
-        // Only separators end in a space: a comment may have moved one to
-        // the end of the line.
         while self.output.ends_with(' ') {
             self.output.pop();
         }

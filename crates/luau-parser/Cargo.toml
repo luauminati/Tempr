@@ -1,0 +1,17 @@
+[package]
+name = "luau-parser"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The official Luau parser and the syntax trees read from it"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+cc = "1.2"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

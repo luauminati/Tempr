@@ -3,7 +3,6 @@ mod error;
 mod layout;
 mod literals;
 mod minify;
-mod parser;
 mod printer;
 mod syntax;
 mod types;
@@ -19,8 +18,8 @@ use syntax::{Parentheses, Syntax, Token};
 const INDENT_WIDTHS: RangeInclusive<u32> = 1..=16;
 const COLUMN_WIDTHS: RangeInclusive<u32> = 20..=1000;
 
-/// A comment that moves behind the code after it can let more code fit on the
-/// line, which takes another pass to notice.
+// We may need more passes if the source has comments - as they may
+// be moved around and affect the formatting of the code.
 const MAX_PASSES: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

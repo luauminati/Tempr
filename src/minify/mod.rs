@@ -4,10 +4,10 @@ mod tokens;
 
 use crate::{
     Error, MinifyOptions,
-    parser::{Node, NodeKind},
     syntax::{Parentheses, Syntax, Token},
     types,
 };
+use luau_parser::flat::{Node, NodeKind};
 use std::iter;
 use tokens::must_separate;
 

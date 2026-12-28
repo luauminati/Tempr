@@ -1,6 +1,6 @@
-use crate::{
-    Error, literals, minify,
-    parser::{Detail, NONE, Node, NodeKind, Parsed, RawToken, TokenKind},
+use crate::{Error, literals, minify};
+use luau_parser::flat::{
+    self, Detail, NONE, Node, NodeKind, Parsed, TokenKind,
 };
 use std::{
     borrow::Cow,
@@ -98,7 +98,7 @@ impl<'a> Syntax<'a> {
         spell_literal: fn(&str) -> Cow<'_, str>,
     ) -> Result<Self, Error> {
         reject_nul(source)?;
-        let parsed = Parsed::new(source, detail)?;
+        let parsed = flat::parse(source, detail)?;
         let mut tokens = read_tokens(source, parsed.tokens(), spell_literal);
         bind_names(&mut tokens, &parsed);
 
@@ -111,7 +111,6 @@ impl<'a> Syntax<'a> {
         })
     }
 
-    /// The whitespace before the first token of a line.
     pub fn indentation(&self, token: &Token<'_>) -> &'a str {
         let before = &self.source[..token.start.min(self.source.len())];
         let code = before.trim_end_matches([' ', '\t']);
@@ -163,8 +162,6 @@ impl<'a> Syntax<'a> {
             })
     }
 
-    /// Locals count as the same if their first uses are at the same place,
-    /// whatever their names are.
     fn significant_tokens(&self) -> impl Iterator<Item = Word<'_>> {
         let mut numbers = HashMap::new();
 
@@ -201,7 +198,7 @@ enum Word<'a> {
 
 fn read_tokens<'a>(
     source: &'a str,
-    raw: &[RawToken],
+    raw: &[flat::Token],
     spell_literal: fn(&str) -> Cow<'_, str>,
 ) -> Vec<Token<'a>> {
     let mut previous_end = 0;
@@ -271,8 +268,6 @@ fn read_types(parsed: &Parsed) -> Vec<TypeSpan> {
         .collect()
 }
 
-/// The official lexer takes NUL for the end of the source, which would drop
-/// everything after it.
 fn reject_nul(source: &str) -> Result<(), Error> {
     let Some(offset) = source.find('\0') else {
         return Ok(());

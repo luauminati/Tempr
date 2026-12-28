@@ -1,8 +1,8 @@
 use crate::{
     Error,
-    parser::{Node, NodeKind, TokenKind},
     syntax::{Parentheses, Syntax, Token, TypeSpan},
 };
+use luau_parser::flat::{Node, NodeKind, TokenKind};
 use std::{collections::HashSet, mem};
 
 /// A module that exports types without a return evaluates to an empty table.

@@ -1,6 +1,3 @@
-// The tokens and syntax nodes that the formatter reads. They mirror
-// src/parser.rs; keep the two in step.
-
 #pragma once
 
 #include <cstddef>
