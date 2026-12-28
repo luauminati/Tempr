@@ -122,6 +122,7 @@ enum class Output : uint32_t
 {
     Syntax,
     Scopes,
+    Tree,
 };
 
 struct Parsed
@@ -136,6 +137,9 @@ struct Parsed
     size_t nameCount = 0;
     const TypeSpan* types = nullptr;
     size_t typeCount = 0;
+
+    const uint8_t* tree = nullptr;
+    size_t treeSize = 0;
 
     const SyntaxError* errors = nullptr;
     size_t errorCount = 0;

@@ -2,6 +2,7 @@
 #include "nodes.h"
 #include "scopes.h"
 #include "syntax.h"
+#include "tree.h"
 #include "types.h"
 
 #include "Luau/Common.h"
@@ -28,6 +29,7 @@ struct OwnedParsed : Parsed
     std::vector<Node> nodeStorage;
     Scopes scopes;
     std::vector<TypeSpan> typeStorage;
+    std::vector<uint8_t> treeStorage;
     std::vector<std::string> messageStorage;
     std::vector<SyntaxError> errorStorage;
 };
@@ -89,6 +91,13 @@ void storeErrors(OwnedParsed& parsed, const std::vector<ParseError>& errors)
     parsed.errorCount = parsed.errorStorage.size();
 }
 
+void storeTree(OwnedParsed& parsed, AstStatBlock* root)
+{
+    parsed.treeStorage = writeTree(root);
+    parsed.tree = parsed.treeStorage.data();
+    parsed.treeSize = parsed.treeStorage.size();
+}
+
 void storeSyntax(OwnedParsed& parsed, std::vector<Token> tokens, AstStatBlock* root, const LineTable& lines)
 {
     parsed.tokenStorage = std::move(tokens);
@@ -128,6 +137,12 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, Output outpu
     if (!result.errors.empty())
     {
         storeErrors(*parsed, result.errors);
+        return parsed;
+    }
+
+    if (output == Output::Tree)
+    {
+        storeTree(*parsed, result.root);
         return parsed;
     }
 

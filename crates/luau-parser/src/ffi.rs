@@ -22,6 +22,8 @@ struct RawParsed {
     name_count: usize,
     types: *const TypeSpan,
     type_count: usize,
+    tree: *const u8,
+    tree_size: usize,
     errors: *const RawSyntaxError,
     error_count: usize,
 }
@@ -48,6 +50,7 @@ unsafe extern "C" {
 pub enum Output {
     Syntax,
     Scopes,
+    Tree,
 }
 
 pub struct Parsed(NonNull<RawParsed>);
@@ -99,6 +102,12 @@ impl Parsed {
         let raw = self.raw();
         // SAFETY: the shim filled this array and keeps it until the drop.
         unsafe { array(raw.types, raw.type_count) }
+    }
+
+    pub(crate) fn tree(&self) -> &[u8] {
+        let raw = self.raw();
+        // SAFETY: the shim filled this array and keeps it until the drop.
+        unsafe { array(raw.tree, raw.tree_size) }
     }
 
     fn errors(&self) -> Vec<SyntaxError> {

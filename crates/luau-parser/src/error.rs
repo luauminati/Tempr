@@ -1,10 +1,11 @@
-use std::fmt;
+use std::{fmt, io};
 
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
     Syntax(Vec<SyntaxError>),
     Failure,
+    Thread(io::Error),
 }
 
 /// Positions count from one.
@@ -28,6 +29,9 @@ impl fmt::Display for Error {
                 Ok(())
             }
             Self::Failure => formatter.write_str("the Luau parser failed"),
+            Self::Thread(error) => {
+                write!(formatter, "could not start the parser: {error}")
+            }
         }
     }
 }
