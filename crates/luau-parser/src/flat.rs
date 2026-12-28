@@ -1,4 +1,4 @@
-use crate::Error;
+use crate::{Error, ffi::Output};
 
 pub use crate::ffi::Parsed;
 
@@ -13,7 +13,12 @@ pub enum Detail {
 ///
 /// This needs a thread with [`STACK_SIZE`](crate::STACK_SIZE) of stack.
 pub fn parse(source: &str, detail: Detail) -> Result<Parsed, Error> {
-    Parsed::new(source.as_bytes(), detail)
+    let output = match detail {
+        Detail::Syntax => Output::Syntax,
+        Detail::Scopes => Output::Scopes,
+    };
+
+    Parsed::new(source.as_bytes(), output)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Luau;
@@ -88,7 +89,31 @@ void storeErrors(OwnedParsed& parsed, const std::vector<ParseError>& errors)
     parsed.errorCount = parsed.errorStorage.size();
 }
 
-std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScopes)
+void storeSyntax(OwnedParsed& parsed, std::vector<Token> tokens, AstStatBlock* root, const LineTable& lines)
+{
+    parsed.tokenStorage = std::move(tokens);
+    parsed.tokens = parsed.tokenStorage.data();
+    parsed.tokenCount = parsed.tokenStorage.size();
+
+    parsed.nodeStorage = collectNodes(root, lines);
+    parsed.nodes = parsed.nodeStorage.data();
+    parsed.nodeCount = parsed.nodeStorage.size();
+}
+
+void storeScopes(OwnedParsed& parsed, AstStatBlock* root, const LineTable& lines)
+{
+    parsed.scopes = collectScopes(root, lines);
+    parsed.locals = parsed.scopes.locals.data();
+    parsed.localCount = parsed.scopes.locals.size();
+    parsed.names = parsed.scopes.names.data();
+    parsed.nameCount = parsed.scopes.names.size();
+
+    parsed.typeStorage = collectTypes(root, lines);
+    parsed.types = parsed.typeStorage.data();
+    parsed.typeCount = parsed.typeStorage.size();
+}
+
+std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, Output output)
 {
     enableLuauFlags();
 
@@ -107,27 +132,10 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScop
     }
 
     LineTable lines(source, size);
+    storeSyntax(*parsed, readTokens(source, size, names, lines), result.root, lines);
 
-    parsed->tokenStorage = readTokens(source, size, names, lines);
-    parsed->tokens = parsed->tokenStorage.data();
-    parsed->tokenCount = parsed->tokenStorage.size();
-
-    parsed->nodeStorage = collectNodes(result.root, lines);
-    parsed->nodes = parsed->nodeStorage.data();
-    parsed->nodeCount = parsed->nodeStorage.size();
-
-    if (hasScopes)
-    {
-        parsed->scopes = collectScopes(result.root, lines);
-        parsed->locals = parsed->scopes.locals.data();
-        parsed->localCount = parsed->scopes.locals.size();
-        parsed->names = parsed->scopes.names.data();
-        parsed->nameCount = parsed->scopes.names.size();
-
-        parsed->typeStorage = collectTypes(result.root, lines);
-        parsed->types = parsed->typeStorage.data();
-        parsed->typeCount = parsed->typeStorage.size();
-    }
+    if (output == Output::Scopes)
+        storeScopes(*parsed, result.root, lines);
 
     return parsed;
 }
@@ -136,11 +144,11 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScop
 
 // Returns null if parsing threw, since no exception may cross the C boundary.
 // Free the result with luau_shim_free.
-extern "C" const Parsed* luau_shim_parse(const char* source, size_t size, bool hasScopes)
+extern "C" const Parsed* luau_shim_parse(const char* source, size_t size, Output output)
 {
     try
     {
-        return parse(source, size, hasScopes).release();
+        return parse(source, size, output).release();
     }
     catch (...)
     {

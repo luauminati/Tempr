@@ -118,6 +118,12 @@ struct SyntaxError
     const char* message;
 };
 
+enum class Output : uint32_t
+{
+    Syntax,
+    Scopes,
+};
+
 struct Parsed
 {
     const Token* tokens = nullptr;

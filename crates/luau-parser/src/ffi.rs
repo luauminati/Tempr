@@ -2,7 +2,7 @@
 
 use crate::{
     Error, SyntaxError,
-    flat::{Detail, Local, Name, Node, Token, TypeSpan},
+    flat::{Local, Name, Node, Token, TypeSpan},
 };
 use std::{
     ffi::{CStr, c_char},
@@ -37,24 +37,27 @@ unsafe extern "C" {
     fn luau_shim_parse(
         source: *const c_char,
         size: usize,
-        has_scopes: bool,
+        output: Output,
     ) -> *const RawParsed;
 
     fn luau_shim_free(parsed: *const RawParsed);
 }
 
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum Output {
+    Syntax,
+    Scopes,
+}
+
 pub struct Parsed(NonNull<RawParsed>);
 
 impl Parsed {
-    pub(crate) fn new(source: &[u8], detail: Detail) -> Result<Self, Error> {
+    pub(crate) fn new(source: &[u8], output: Output) -> Result<Self, Error> {
         // SAFETY: the shim reads exactly source.len() bytes, keeps no
         // pointer to them and returns null or a result this value owns.
         let parsed = unsafe {
-            luau_shim_parse(
-                source.as_ptr().cast(),
-                source.len(),
-                detail == Detail::Scopes,
-            )
+            luau_shim_parse(source.as_ptr().cast(), source.len(), output)
         };
         let parsed = NonNull::new(parsed.cast_mut())
             .map(Self)
