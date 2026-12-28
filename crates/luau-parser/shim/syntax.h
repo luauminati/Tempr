@@ -111,6 +111,13 @@ struct TypeSpan
     uint32_t castStart;
 };
 
+struct SyntaxError
+{
+    uint32_t line;
+    uint32_t column;
+    const char* message;
+};
+
 struct Parsed
 {
     const Token* tokens = nullptr;
@@ -124,9 +131,8 @@ struct Parsed
     const TypeSpan* types = nullptr;
     size_t typeCount = 0;
 
-    const char* error = nullptr;
-    uint32_t errorLine = 0;
-    uint32_t errorColumn = 0;
+    const SyntaxError* errors = nullptr;
+    size_t errorCount = 0;
 };
 
 } // namespace shim

@@ -22,9 +22,15 @@ struct RawParsed {
     name_count: usize,
     types: *const TypeSpan,
     type_count: usize,
-    error: *const c_char,
-    error_line: u32,
-    error_column: u32,
+    errors: *const RawSyntaxError,
+    error_count: usize,
+}
+
+#[repr(C)]
+struct RawSyntaxError {
+    line: u32,
+    column: u32,
+    message: *const c_char,
 }
 
 unsafe extern "C" {
@@ -53,10 +59,12 @@ impl Parsed {
         let parsed = NonNull::new(parsed.cast_mut())
             .map(Self)
             .ok_or(Error::Failure)?;
+        let errors = parsed.errors();
 
-        match parsed.error() {
-            Some(error) => Err(Error::Syntax(error)),
-            None => Ok(parsed),
+        if errors.is_empty() {
+            Ok(parsed)
+        } else {
+            Err(Error::Syntax(errors))
         }
     }
 
@@ -90,21 +98,24 @@ impl Parsed {
         unsafe { array(raw.types, raw.type_count) }
     }
 
-    fn error(&self) -> Option<SyntaxError> {
+    fn errors(&self) -> Vec<SyntaxError> {
         let raw = self.raw();
+        // SAFETY: the shim filled this array and keeps it until the drop.
+        let errors = unsafe { array(raw.errors, raw.error_count) };
 
-        if raw.error.is_null() {
-            return None;
-        }
+        errors
+            .iter()
+            .map(|error| {
+                // SAFETY: the message is a C string that lives as long.
+                let message = unsafe { CStr::from_ptr(error.message) };
 
-        // SAFETY: a non-null message is a C string that lives until the drop.
-        let message = unsafe { CStr::from_ptr(raw.error) };
-
-        Some(SyntaxError {
-            line: raw.error_line + 1,
-            column: raw.error_column + 1,
-            message: message.to_string_lossy().into_owned(),
-        })
+                SyntaxError {
+                    line: error.line + 1,
+                    column: error.column + 1,
+                    message: message.to_string_lossy().into_owned(),
+                }
+            })
+            .collect()
     }
 
     fn raw(&self) -> &RawParsed {

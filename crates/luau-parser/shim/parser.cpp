@@ -27,7 +27,8 @@ struct OwnedParsed : Parsed
     std::vector<Node> nodeStorage;
     Scopes scopes;
     std::vector<TypeSpan> typeStorage;
-    std::string errorStorage;
+    std::vector<std::string> messageStorage;
+    std::vector<SyntaxError> errorStorage;
 };
 
 void enableLuauFlags()
@@ -72,6 +73,21 @@ std::vector<Token> readTokens(const char* source, size_t size, AstNameTable& nam
     return tokens;
 }
 
+void storeErrors(OwnedParsed& parsed, const std::vector<ParseError>& errors)
+{
+    for (const ParseError& error : errors)
+        parsed.messageStorage.push_back(error.getMessage());
+
+    for (size_t index = 0; index < errors.size(); index++)
+    {
+        const Position& begin = errors[index].getLocation().begin;
+        parsed.errorStorage.push_back({begin.line, begin.column, parsed.messageStorage[index].c_str()});
+    }
+
+    parsed.errors = parsed.errorStorage.data();
+    parsed.errorCount = parsed.errorStorage.size();
+}
+
 std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScopes)
 {
     enableLuauFlags();
@@ -86,11 +102,7 @@ std::unique_ptr<OwnedParsed> parse(const char* source, size_t size, bool hasScop
 
     if (!result.errors.empty())
     {
-        const ParseError& error = result.errors.front();
-        parsed->errorStorage = error.getMessage();
-        parsed->error = parsed->errorStorage.c_str();
-        parsed->errorLine = error.getLocation().begin.line;
-        parsed->errorColumn = error.getLocation().begin.column;
+        storeErrors(*parsed, result.errors);
         return parsed;
     }
 

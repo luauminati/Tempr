@@ -3,7 +3,7 @@ use std::fmt;
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
-    Syntax(SyntaxError),
+    Syntax(Vec<SyntaxError>),
     Failure,
 }
 
@@ -18,7 +18,15 @@ pub struct SyntaxError {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Syntax(error) => error.fmt(formatter),
+            Self::Syntax(errors) => {
+                for (index, error) in errors.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str("\n")?;
+                    }
+                    error.fmt(formatter)?;
+                }
+                Ok(())
+            }
             Self::Failure => formatter.write_str("the Luau parser failed"),
         }
     }
