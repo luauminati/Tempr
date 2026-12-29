@@ -5,17 +5,6 @@ const INCLUDES: [&str; 2] =
 const SOURCES: [&str; 3] =
     ["shim", "vendor/luau/Ast/src", "vendor/luau/Common/src"];
 
-/// Global names of the parser that get another one, so that a program can
-/// also link its own copy of it.
-const GLOBAL_NAMES: [&str; 6] = [
-    "Luau",
-    "FFlag",
-    "FInt",
-    "DFFlag",
-    "DFInt",
-    "luau_telemetry_parsed_return_type_variadic_with_type_suffix",
-];
-
 fn main() {
     let mut build = cc::Build::new();
     build
@@ -26,10 +15,6 @@ fn main() {
         .warnings(false)
         .flag_if_supported("/utf-8")
         .flag_if_supported("/EHsc");
-
-    for name in GLOBAL_NAMES {
-        build.define(name, format!("Tempr{name}").as_str());
-    }
 
     for directory in SOURCES {
         for entry in fs::read_dir(directory).expect("source directory") {
